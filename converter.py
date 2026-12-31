@@ -1,10 +1,6 @@
 """DOCX to Unicode-aware LaTeX conversion utilities."""
 from __future__ import annotations
 
-import re
-from pathlib import Path
-from typing import Iterable
-
 from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
