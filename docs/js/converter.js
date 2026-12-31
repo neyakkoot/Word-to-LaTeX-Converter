@@ -163,14 +163,14 @@ $("makePdf").addEventListener("click",async()=>{
    }
  });
  body.querySelectorAll("p,div").forEach(el=>{
-   const text=(el.textContent||"").replace(/[\\s\\u00a0\\u200b\\ufeff]/g,"");
+   const text=(el.textContent||"").replace(/[\s\u00a0\u200b\ufeff]/g,"");
    const hasMedia=el.querySelector("img,table,svg,canvas");
    if(!text&&!hasMedia)el.remove();
  });
  // Remove leading whitespace and empty nodes left by Word before the title.
  while(body.firstChild && (
    (body.firstChild.nodeType===Node.TEXT_NODE && !body.firstChild.nodeValue.trim()) ||
-   (body.firstChild.nodeType===Node.ELEMENT_NODE && !body.firstChild.textContent.replace(/[\\s\\u00a0\\u200b\\ufeff]/g,"") && !body.firstChild.querySelector("img,table"))
+   (body.firstChild.nodeType===Node.ELEMENT_NODE && !body.firstChild.textContent.replace(/[\s\u00a0\u200b\ufeff]/g,"") && !body.firstChild.querySelector("img,table"))
  )) body.firstChild.remove();
  // Avoid printing the title twice when it already exists as the first Word heading.
  const requestedTitle=strip($("title").value)||output.filename;
