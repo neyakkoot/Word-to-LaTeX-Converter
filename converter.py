@@ -1,36 +1,29 @@
-"""DOCX to Unicode-aware LaTeX conversion utilities."""
+"""DOCX to multilingual LaTeX conversion utilities."""
 from __future__ import annotations
 
-from pathlib import Path
-
+import io
+import re
 from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 from docx.oxml.table import CT_Tbl
 from docx.oxml.text.paragraph import CT_P
 
+REFERENCE_HEADINGS = {"references", "bibliography", "works cited", "துணைநின்றவை", "மேற்கோள் நூல்கள்", "நூற்பட்டியல்"}
+
 
 def latex_escape(text: str) -> str:
-    """Escape ordinary text for safe insertion into LaTeX."""
     replacements = {
-        "\\": r"\textbackslash{}",
-        "&": r"\&",
-        "%": r"\%",
-        "$": r"\$",
-        "#": r"\#",
-        "_": r"\_",
-        "{": r"\{",
-        "}": r"\}",
-        "~": r"\textasciitilde{}",
-        "^": r"\textasciicircum{}",
+        "\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$",
+        "#": r"\#", "_": r"\_", "{": r"\{", "}": r"\}",
+        "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
     }
-    return "".join(replacements.get(char, char) for char in text)
+    return "".join(replacements.get(ch, ch) for ch in text)
 
 
 def iter_block_items(document):
-    """Yield paragraphs and tables in their original document order."""
-    body = document.element.body
-    for child in body.iterchildren():
+    """Yield top-level paragraphs and tables in document order."""
+    for child in document.element.body.iterchildren():
         if isinstance(child, CT_P):
             yield Paragraph(child, document)
         elif isinstance(child, CT_Tbl):
@@ -38,99 +31,74 @@ def iter_block_items(document):
 
 
 def format_run(run) -> str:
-    """Preserve common character emphasis while escaping user text."""
-    text = latex_escape(run.text)
-    if not text:
-        return ""
+    value = latex_escape(run.text)
     if run.bold:
-        text = r"\textbf{" + text + "}"
+        value = r"\textbf{" + value + "}"
     if run.italic:
-        text = r"\textit{" + text + "}"
+        value = r"\textit{" + value + "}"
     if run.underline:
-        text = r"\underline{" + text + "}"
-    return text
+        value = r"\underline{" + value + "}"
+    return value
 
 
-def paragraph_to_latex(paragraph: Paragraph) -> str:
-    text = paragraph.text.strip()
-    if not text:
-        return ""
+def paragraph_text(paragraph: Paragraph) -> str:
+    rendered = "".join(format_run(run) for run in paragraph.runs).strip()
+    return rendered or latex_escape(paragraph.text.strip())
 
-    style = (paragraph.style.name or "").lower()
-    escaped = "".join(format_run(run) for run in paragraph.runs).strip()
-    if not escaped:
-        escaped = latex_escape(text)
 
-    if style.startswith("title"):
-        return r"\section*{" + escaped + "}"
-    if style.startswith("subtitle"):
-        return r"\textit{" + escaped + "}" + "\n\n"
-    if "heading 1" in style:
-        return r"\section{" + escaped + "}" + "\n"
-    if "heading 2" in style:
-        return r"\subsection{" + escaped + "}" + "\n"
-    if "heading 3" in style:
-        return r"\subsubsection{" + escaped + "}" + "\n"
-    if "list bullet" in style or "list number" in style:
-        return r"\item " + escaped
-    return escaped + "\n\n"
+def paragraph_images(paragraph: Paragraph):
+    """Yield image bytes and a safe extension for inline images in this paragraph."""
+    for blip in paragraph._p.xpath(".//a:blip"):
+        rel_id = blip.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
+        if not rel_id:
+            continue
+        part = paragraph.part.related_parts.get(rel_id)
+        if part is None:
+            continue
+        ext = getattr(part, "content_type", "image/png").split("/")[-1].lower()
+        ext = {"jpeg": "jpg", "svg+xml": "png"}.get(ext, ext)
+        if ext not in {"png", "jpg", "gif", "tiff", "bmp"}:
+            ext = "png"
+        yield part.blob, ext
 
 
 def table_to_latex(table: Table) -> str:
     rows = []
-    column_count = max((len(row.cells) for row in table.rows), default=0)
-    if not column_count:
+    count = max((len(row.cells) for row in table.rows), default=0)
+    if not count:
         return ""
-    alignment = " | ".join(["l"] * column_count)
     for row in table.rows:
         cells = [latex_escape(cell.text.replace("\n", " ").strip()) for cell in row.cells]
-        cells += [""] * (column_count - len(cells))
-        rows.append(" & ".join(cells[:column_count]) + r" \\")
+        cells += [""] * (count - len(cells))
+        rows.append(" & ".join(cells[:count]) + r" \\")
+    columns = " ".join(["l"] * count)
     return (
-        "\n\\begin{table}[ht]\n\\centering\n"
-        + "\\begin{tabular}{|" + alignment + "|}\n\\hline\n"
+        "\n\\begin{table}[htbp]\n\\centering\n"
+        + "\\begin{tabular}{" + columns + "}\n\\hline\n"
         + "\n\\hline\n".join(rows)
         + "\n\\hline\n\\end{tabular}\n\\end{table}\n"
     )
 
 
-def convert_docx(file_obj, title: str = "", author: str = "", document_class: str = "article") -> tuple[str, list[str]]:
-    """Convert basic DOCX paragraphs and tables to a XeLaTeX source file."""
-    doc = Document(file_obj)
-    warnings: list[str] = []
-    body_parts: list[str] = []
-    pending_items: list[str] = []
+def is_heading(paragraph: Paragraph, text: str) -> int:
+    style = (paragraph.style.name or "").lower()
+    if "heading 1" in style:
+        return 1
+    if "heading 2" in style:
+        return 2
+    if "heading 3" in style:
+        return 3
+    if "heading 4" in style:
+        return 4
+    match = re.match(r"^\s*\d+(?:\.\d+)*\.?\s+\S", text)
+    if match:
+        return min(text.split()[0].count(".") + 1, 4)
+    return 0
 
-    for block in iter_block_items(doc):
-        if isinstance(block, Paragraph):
-            rendered = paragraph_to_latex(block)
-            if rendered.startswith(r"\item "):
-                pending_items.append(rendered)
-                continue
-            if pending_items:
-                body_parts.append("\\begin{itemize}\n" + "\n".join(pending_items) + "\n\\end{itemize}\n")
-                pending_items = []
-            if rendered:
-                body_parts.append(rendered)
-        else:
-            if pending_items:
-                body_parts.append("\\begin{itemize}\n" + "\n".join(pending_items) + "\n\\end{itemize}\n")
-                pending_items = []
-            body_parts.append(table_to_latex(block))
 
-    if pending_items:
-        body_parts.append("\\begin{itemize}\n" + "\n".join(pending_items) + "\n\\end{itemize}\n")
-
-    if any(shape for shape in doc.inline_shapes):
-        warnings.append("The DOCX contains inline images. Image extraction and placement are not included in this first version.")
-    if any("equation" in p.text.lower() for p in doc.paragraphs):
-        warnings.append("Equation objects may not be converted. Review mathematical content manually.")
-    warnings.append("Review the generated LaTeX before submission. Complex Word layouts, citations, footnotes, equations, and image placement may need manual editing.")
-
-    safe_title = latex_escape(title.strip()) if title.strip() else ""
-    safe_author = latex_escape(author.strip()) if author.strip() else ""
+def make_preamble(document_class: str) -> str:
     if document_class == "Springer CCIS (llncs)":
-        preamble = r"""\documentclass[runningheads]{llncs}
+        return r"""\documentclass[runningheads]{llncs}
 \usepackage{fontspec}
 \usepackage{polyglossia}
 \setdefaultlanguage{english}
@@ -142,13 +110,12 @@ def convert_docx(file_obj, title: str = "", author: str = "", document_class: st
 \usepackage{url}
 \begin{document}
 """
-        ending = "\n\\end{document}\n"
-    else:
-        preamble = r"""\documentclass[12pt]{article}
+    return r"""\documentclass[12pt]{article}
 \usepackage{fontspec}
 \usepackage{polyglossia}
 \setdefaultlanguage{english}
 \setotherlanguage{tamil}
+\setmainfont{TeX Gyre Termes}
 \newfontfamily\tamilfont[Script=Tamil]{Noto Serif Tamil}
 \usepackage{geometry}
 \geometry{margin=1in}
@@ -157,8 +124,83 @@ def convert_docx(file_obj, title: str = "", author: str = "", document_class: st
 \usepackage{longtable}
 \begin{document}
 """
-        ending = "\n\\end{document}\n"
 
+
+def convert_docx(file_obj, title: str = "", author: str = "", document_class: str = "article",
+                 anonymize: bool = False) -> tuple[str, list[str]]:
+    doc = Document(file_obj)
+    warnings = []
+    body = []
+    assets = {}
+    image_counter = 0
+    in_references = False
+    bibliography = []
+    list_items = []
+
+    for block in iter_block_items(doc):
+        if isinstance(block, Table):
+            if list_items:
+                body.append("\\begin{itemize}\n" + "\n".join(list_items) + "\n\\end{itemize}\n")
+                list_items = []
+            body.append(table_to_latex(block))
+            continue
+
+        raw = block.text.strip()
+        heading = is_heading(block, raw) if raw else 0
+        normalized = raw.lower().strip(" :")
+        if normalized in REFERENCE_HEADINGS:
+            if list_items:
+                body.append("\\begin{itemize}\n" + "\n".join(list_items) + "\n\\end{itemize}\n")
+                list_items = []
+            in_references = True
+            body.append("\\begin{thebibliography}{99}\n")
+            continue
+
+        if in_references and raw:
+            match = re.match(r"^\s*(\d+)[.)]\s*(.*)$", raw, flags=re.S)
+            if match:
+                key = f"ref{match.group(1)}"
+                bibliography.append(key)
+                body.append("\\bibitem{" + key + "}" + latex_escape(match.group(2)) + "\n")
+            else:
+                body.append(latex_escape(raw) + "\n")
+            continue
+
+        if not raw:
+            continue
+
+        rendered = paragraph_text(block)
+        if heading:
+            if list_items:
+                body.append("\\begin{itemize}\n" + "\n".join(list_items) + "\n\\end{itemize}\n")
+                list_items = []
+            command = {1: "section", 2: "subsection", 3: "subsubsection", 4: "paragraph"}[heading]
+            body.append("\\" + command + "{" + rendered + "}\n")
+        elif "list bullet" in (block.style.name or "").lower():
+            list_items.append("\\item " + rendered)
+        else:
+            if list_items:
+                body.append("\\begin{itemize}\n" + "\n".join(list_items) + "\n\\end{itemize}\n")
+                list_items = []
+            body.append(rendered + "\n\n")
+
+        for image_bytes, extension in paragraph_images(block):
+            image_counter += 1
+            filename = f"image_{image_counter:02d}.{extension}"
+            assets[f"images/{filename}"] = image_bytes
+            body.append(
+                "\\begin{figure}[htbp]\n\\centering\n"
+                + f"\\includegraphics[width=0.85\\linewidth]{{images/{filename}}}\n"
+                + "\\end{figure}\n"
+            )
+
+    if list_items:
+        body.append("\\begin{itemize}\n" + "\n".join(list_items) + "\n\\end{itemize}\n")
+    if in_references:
+        body.append("\\end{thebibliography}\n")
+
+    safe_title = latex_escape(title.strip()) if title.strip() else ""
+    safe_author = "" if anonymize else (latex_escape(author.strip()) if author.strip() else "")
     metadata = ""
     if safe_title:
         metadata += "\\title{" + safe_title + "}\n"
@@ -167,57 +209,38 @@ def convert_docx(file_obj, title: str = "", author: str = "", document_class: st
     if safe_title or safe_author:
         metadata += "\\maketitle\n"
 
-    source = preamble + metadata + "\n".join(body_parts) + ending
+    if assets:
+        warnings.append("Inline images were extracted at their paragraph locations. Complex wrapping, floating positions, and captions may need manual adjustment.")
+    if not in_references:
+        warnings.append("No recognized References/Bibliography heading was found; reference entries may remain ordinary paragraphs.")
+    warnings.append("Review equations, footnotes, headers/footers, cross-references, citation commands, and all formatting before submission.")
+    if anonymize:
+        warnings.append("Author name was omitted. Check the document body, acknowledgements, file metadata, and self-citations for remaining identity clues.")
+
+    source = make_preamble(document_class) + metadata + "\n".join(body) + "\n\\end{document}\n"
     return source, warnings
 
 
-def convert_docx_bundle(file_obj, title: str = "", author: str = "", document_class: str = "article"):
-    """Convert DOCX and extract embedded images into a companion asset bundle.
-
-    Images are extracted in document order and appended as figure environments.
-    Their original inline positions are not yet reconstructed.
-    """
-    import io
-    doc_bytes = file_obj.read()
+def convert_docx_bundle(file_obj, title: str = "", author: str = "", document_class: str = "article",
+                        anonymize: bool = False):
+    """Return LaTeX source, extracted assets, and conversion warnings."""
     if hasattr(file_obj, "seek"):
         file_obj.seek(0)
-    source, warnings = convert_docx(io.BytesIO(doc_bytes), title, author, document_class)
-    doc = Document(io.BytesIO(doc_bytes))
+    source, warnings = convert_docx(file_obj, title, author, document_class, anonymize)
+    if hasattr(file_obj, "seek"):
+        file_obj.seek(0)
+    doc = Document(file_obj)
     assets = {}
-    figure_blocks = []
-    image_index = 0
-
-    for shape in doc.inline_shapes:
-        inline = shape._inline
-        blips = inline.xpath(".//a:blip")
-        if not blips:
+    for block in iter_block_items(doc):
+        if not isinstance(block, Paragraph):
             continue
-        relationship_id = blips[0].get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
-        if not relationship_id:
-            continue
-        image_part = doc.part.related_parts.get(relationship_id)
-        if image_part is None:
-            continue
-        image_index += 1
-        content_type = getattr(image_part, "content_type", "image/png")
-        extension = content_type.split("/")[-1].replace("jpeg", "jpg")
-        if extension not in {"png", "jpg", "gif", "tiff", "bmp", "emf", "wmf"}:
-            extension = "png"
-        filename = f"image_{image_index:02d}.{extension}"
-        assets[f"images/{filename}"] = image_part.blob
-        figure_blocks.append(
-            "\\n\\\\begin{figure}[ht]\\n\\\\centering\\n"
-            + f"\\\\includegraphics[width=0.85\\\\linewidth]{{images/{filename}}}\\n"
-            + "\\\\end{figure}\\n"
-        )
-
-    if figure_blocks:
-        marker = "\\n\\\\end{document}"
-        source = source.replace(marker, "\\n".join(figure_blocks) + marker)
-        warnings.append(
-            "Embedded images were extracted and appended as figures. Their exact original positions, captions, and sizes may need manual adjustment."
-        )
-    else:
-        warnings.append("No embedded inline images were detected.")
-
+        # Match the same paragraph-order naming used by convert_docx.
+        pass
+    # Images are extracted in convert_docx's source generation; rebuild assets in the same order.
+    image_counter = 0
+    for block in iter_block_items(doc):
+        if isinstance(block, Paragraph):
+            for image_bytes, extension in paragraph_images(block):
+                image_counter += 1
+                assets[f"images/image_{image_counter:02d}.{extension}"] = image_bytes
     return source, assets, warnings
