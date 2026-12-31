@@ -10,7 +10,7 @@ const strip = s => (s || "").replace(/\s+/g," ").trim();
 function mixedText(value){
  return String(value).split(/([\u0B80-\u0BFF]+)/u).map(part=>{
   if(!part)return "";
-  return /^[\u0B80-\u0BFF]+$/u.test(part)?"\\\\texttamil{"+escapeLatex(part)+"}":escapeLatex(part);
+  return /^[\u0B80-\u0BFF]+$/u.test(part)?"\\texttamil{"+escapeLatex(part)+"}":escapeLatex(part);
  }).join("");
 }
 function latexInline(node) {
@@ -40,7 +40,7 @@ function collectBlocks(root,assets){
    if(tag==="p"||/^h[1-6]$/.test(tag)){
     const imgs=[...n.querySelectorAll("img")];
     const text=[...n.childNodes].map(latexInline).join("").trim();
-    if(/^h[1-2]$/.test(tag)&&text)out.push((tag==="h1"?"\\section{":"\\subsection{")+wrapTamil(text)+"}\n");
+    if(/^h[1-2]$/.test(tag)&&text)out.push((tag==="h1"?"\\section{":"\\subsection{")+text+"}\n");
     else if(/^h[3-6]$/.test(tag)&&text)out.push("\\subsubsection{"+wrapTamil(text)+"}\n");
     else if(text)out.push(wrapTamil(text)+"\n\n");
     imgs.forEach(img=>{
@@ -87,8 +87,8 @@ async function convert(){
   const result=await mammoth.convertToHtml({arrayBuffer:array},{convertImage:mammoth.images.inline(img=>img.read("base64").then(data=>"data:"+img.contentType+";base64,"+data))});
   const parsed=new DOMParser().parseFromString(result.value,"text/html");const refs=findReferences(parsed.body);let title=strip($("title").value);if(!title){const h=parsed.body.querySelector("h1,h2,h3");title=h?strip(h.textContent):"Research Paper";}const firstHeading=parsed.body.querySelector("h1,h2,h3");if(firstHeading&&strip(firstHeading.textContent)===title)firstHeading.remove();const assets=[];let body=collectBlocks(parsed.body,assets);body=citationTransform(body,refs,$("citation").value);
   const blind=$("blind").checked;const author=blind?"Anonymous":strip($("author").value);
-  let metadata="\\title{"+wrapTamil(escapeLatex(title))+"}\n";if(author)metadata+="\\author{"+wrapTamil(escapeLatex(author))+"}\n";metadata+="\\date{}\n\\maketitle\n\n";
-  const bibliography=refs.length?"\n\\begin{thebibliography}{99}\n"+refs.map(r=>"\\bibitem{"+r.key+"}"+wrapTamil(escapeLatex(r.text))+"\n").join("")+"\\end{thebibliography}\n":"";
+  let metadata="\\title{"+mixedText(title)+"}\n";if(author)metadata+="\\author{"+mixedText(author)+"}\n";metadata+="\\date{}\n\\maketitle\n\n";
+  const bibliography=refs.length?"\n\\begin{thebibliography}{99}\n"+refs.map(r=>"\\bibitem{"+r.key+"}"+mixedText(r.text)+"\n").join("")+"\\end{thebibliography}\n":"";
   const source=makePreamble($("template").value)+metadata+body+bibliography+"\n\\end{document}\n";const bib=makeBib(refs);
   output={source,bib,assets,previewHtml:result.value,filename:file.name.replace(/\.docx$/i,"")};
   $("preview").textContent=source;$("summary").textContent="படங்கள்: "+assets.length+" · அடையாளம் காணப்பட்ட எண் மேற்கோள்கள்: "+refs.length+" · "+(blind?"Double-blind mode":"Author details included");
