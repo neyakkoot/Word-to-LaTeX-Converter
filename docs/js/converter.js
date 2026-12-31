@@ -2,6 +2,8 @@
 "use strict";
 const $ = id => document.getElementById(id);
 let output = null;
+let pdfBlob = null;
+let pdfObjectUrl = null;
 const escapeLatex = value => String(value).replace(/\\/g,"\\textbackslash{}").replace(/([&%$#_{}])/g,"\\$1").replace(/~/g,"\\textasciitilde{}").replace(/\^/g,"\\textasciicircum{}");
 const strip = s => (s || "").replace(/\s+/g," ").trim();
 function latexInline(node) {
@@ -82,7 +84,7 @@ async function convert(){
   let metadata="\\title{"+wrapTamil(escapeLatex(title))+"}\n";if(author)metadata+="\\author{"+wrapTamil(escapeLatex(author))+"}\n";metadata+="\\maketitle\n\n";
   const bibliography=refs.length?"\n\\begin{thebibliography}{99}\n"+refs.map(r=>"\\bibitem{"+r.key+"}"+wrapTamil(escapeLatex(r.text))+"\n").join("")+"\\end{thebibliography}\n":"";
   const source=makePreamble($("template").value)+metadata+body+bibliography+"\n\\end{document}\n";const bib=makeBib(refs);
-  output={source,bib,assets,filename:file.name.replace(/\.docx$/i,"")};
+  output={source,bib,assets,previewHtml:result.value,filename:file.name.replace(/\.docx$/i,"")};
   $("preview").textContent=source;$("summary").textContent="படங்கள்: "+assets.length+" · அடையாளம் காணப்பட்ட எண் மேற்கோள்கள்: "+refs.length+" · "+(blind?"Double-blind mode":"Author details included");
   $("result").hidden=false;$("bibDownload").hidden=!bib;
   const warns=["இது ஆரம்பகட்ட மாற்றி; Word layout முழுமையாகப் பாதுகாக்கப்படாது.","படங்கள் paragraph வரிசையில் figure ஆக சேர்க்கப்படும்; துல்லியமான Word anchoring / captions கைமுறையாகச் சரிபார்க்கப்பட வேண்டும்.","APA / MLA / Harvard தேர்வுகள் தற்போது citation syntax-ஐ முழுமையாக மாற்றுவதில்லை; references மற்றும் in-text citations-ஐச் சரிபார்க்கவும்.","Springer CCIS வெளியீட்டிற்கு அதிகாரப்பூர்வ llncs.cls மற்றும் Springer author-kit கோப்புகள் தேவை."];
@@ -94,8 +96,30 @@ function setStatus(msg,type=""){const el=$("status");el.textContent=msg;el.class
 function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 $("docxFile").addEventListener("change",()=>{$("convert").disabled=!$("docxFile").files.length;setStatus($("docxFile").files.length?"கோப்பு தேர்ந்தெடுக்கப்பட்டது: "+$("docxFile").files[0].name:"DOCX கோப்பைத் தேர்ந்தெடுக்கவும்.");});
 $("convert").addEventListener("click",convert);
-$("reset").addEventListener("click",()=>{$("docxFile").value="";$("convert").disabled=true;$("result").hidden=true;output=null;setStatus("DOCX கோப்பைத் தேர்ந்தெடுக்கவும்.");});
+$("reset").addEventListener("click",()=>{$("docxFile").value="";$("convert").disabled=true;$("result").hidden=true;output=null;pdfBlob=null;if(pdfObjectUrl)URL.revokeObjectURL(pdfObjectUrl);pdfObjectUrl=null;$("pdfFrame").style.display="none";$("downloadPdf").disabled=true;$("pdfStatus").textContent="PDF உருவாக்கப்படவில்லை." ;setStatus("DOCX கோப்பைத் தேர்ந்தெடுக்கவும்.");});
 $("texDownload").addEventListener("click",()=>{if(output)download(new Blob([output.source],{type:"text/x-tex;charset=utf-8"}),output.filename+".tex");});
 $("bibDownload").addEventListener("click",()=>{if(output&&output.bib)download(new Blob([output.bib],{type:"application/x-bibtex;charset=utf-8"}),"references.bib");});
 $("zipDownload").addEventListener("click",async()=>{if(!output)return;const zip=new JSZip();zip.file(output.filename+".tex",output.source);if(output.bib)zip.file("references.bib",output.bib);for(const a of output.assets)zip.file("images/"+a.name,a.base64,{base64:true});zip.file("README.txt","Compile with XeLaTeX. For Springer CCIS, add official llncs.cls and Springer author-kit files. Review all formatting and citations before submission.\n");const blob=await zip.generateAsync({type:"blob"});download(blob,output.filename+"_latex_project.zip");});
+
+$("makePdf").addEventListener("click",async()=>{
+ if(!output)return;
+ if(!window.html2pdf){$("pdfStatus").textContent="PDF library ஏற்றப்படவில்லை. இணைய இணைப்பைச் சரிபார்க்கவும்.";return;}
+ const btn=$("makePdf");btn.disabled=true;$("pdfStatus").textContent="PDF உருவாக்கப்படுகிறது…";
+ const proof=document.createElement("div");
+ proof.style.cssText="font-family:'Noto Sans Tamil',Arial,sans-serif;color:#111;background:#fff;padding:28px 34px;font-size:12pt;line-height:1.65;width:720px";
+ const heading=document.createElement("h1");heading.textContent=strip($("title").value)||output.filename;heading.style.cssText="font-size:20pt;text-align:center;margin:0 0 24px";
+ proof.appendChild(heading);
+ const body=document.createElement("div");body.innerHTML=output.previewHtml;proof.appendChild(body);
+ document.body.appendChild(proof);
+ try{
+  const worker=html2pdf().set({margin:[14,14,16,14],filename:output.filename+"_proof.pdf",image:{type:"jpeg",quality:0.96},html2canvas:{scale:1.5,useCORS:true,backgroundColor:"#ffffff"},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"}});
+  pdfBlob=await worker.from(proof).outputPdf("blob");
+  if(pdfObjectUrl)URL.revokeObjectURL(pdfObjectUrl);
+  pdfObjectUrl=URL.createObjectURL(pdfBlob);
+  $("pdfFrame").src=pdfObjectUrl;$("pdfFrame").style.display="block";$("downloadPdf").disabled=false;
+  $("pdfStatus").textContent="PDF Proof தயாராகிவிட்டது. இது Word உள்ளடக்கத்தின் browser-rendered proof; இறுதி XeLaTeX PDF அல்ல.";
+ }catch(err){console.error(err);$("pdfStatus").textContent="PDF உருவாக்க முடியவில்லை: "+(err.message||"Unknown error");}
+ finally{proof.remove();btn.disabled=false;}
+});
+$("downloadPdf").addEventListener("click",()=>{if(!pdfBlob)return;download(pdfBlob,output.filename+"_proof.pdf");});
 })();
