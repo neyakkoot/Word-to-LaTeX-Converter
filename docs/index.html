@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word-to-LaTeX Converter | Project Status</title>
+<style>
+:root{color-scheme:light;--ink:#172033;--muted:#5e687b;--line:#e3e7ee;--panel:#f7f9fc;--accent:#2457a7;--green:#147d52;--amber:#946200}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:16px/1.65 system-ui,"Noto Sans Tamil",sans-serif}
+header{background:#132746;color:white;padding:52px 22px 44px}main{max-width:1020px;margin:auto;padding:28px 22px 64px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:8px 0 12px}h2{font-size:23px;margin:32px 0 12px}
+p{margin:8px 0}.muted{color:var(--muted)}header .muted{color:#d7e1f2}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:700;color:#b8d1ff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:20px 0}
+.card{border:1px solid var(--line);border-radius:14px;padding:18px;background:white}.card h3{font-size:16px;margin:0 0 6px}
+.status{display:inline-block;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;background:#fff2d6;color:var(--amber)}
+.status.ok{background:#e4f6ed;color:var(--green)}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}.button{display:inline-block;background:white;color:#16345d;border-radius:9px;padding:10px 15px;font-weight:700}.button.alt{background:#254f88;color:white}
+code{background:var(--panel);padding:2px 5px;border-radius:5px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.notice{background:var(--panel);border-left:4px solid var(--accent);padding:14px 16px;border-radius:8px;margin:18px 0}
+footer{border-top:1px solid var(--line);padding-top:18px;margin-top:38px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header><div class="eyebrow">Open-source research tool</div><h1>Word-to-LaTeX Converter</h1><p class="muted">தமிழ் உள்ளிட்ட பல்மொழி ஆய்வுக் கட்டுரைகளை LaTeX வடிவத்திற்கு மாற்றுவதற்கான திறந்தநிலை முயற்சி.</p><div class="actions"><a class="button" href="https://github.com/neyakkoot/Word-to-LaTeX-Converter">GitHub Repository</a><a class="button alt" href="https://github.com/neyakkoot/Word-to-LaTeX-Converter/actions/workflows/tests.yml">View test workflow</a></div></header>
+<main>
+<h2>திட்டத்தின் நோக்கம்</h2><p>Microsoft Word (.docx) ஆவணங்களை Springer CCIS/LLNCS உட்பட LaTeX பணிச்சூழலுக்கு மாற்ற உதவும் கருவி. தமிழ் Unicode மற்றும் XeLaTeX எழுத்துரு அமைப்புக்கு முன்னுரிமை அளிக்கப்படுகிறது.</p>
+<div class="grid">
+<div class="card"><h3>தமிழ் Unicode</h3><p class="muted">XeLaTeX மற்றும் Noto Serif Tamil எழுத்துரு அமைப்பு.</p></div>
+<div class="card"><h3>Word formatting</h3><p class="muted">தலைப்புகள், அடிப்படை bold/italic/underline, பட்டியல்கள் மற்றும் அட்டவணைகள்.</p></div>
+<div class="card"><h3>Images</h3><p class="muted">Word-இல் உள்ள inline படங்களைப் பிரித்தெடுத்து LaTeX figure ஆக இணைத்தல்.</p></div>
+<div class="card"><h3>Citations & BibTeX</h3><p class="muted">எண் மேற்கோள்களை அடிப்படை LaTeX cite கட்டளைகளாக மாற்றுதல்; references.bib ஏற்றுமதி.</p></div>
+</div>
+<h2>சோதனை நிலை</h2>
+<div class="notice"><strong>தற்போதைய நிலை:</strong> GitHub Actions சோதனையில் முன்பு ஏற்பட்ட Python import-path பிழை கண்டறியப்பட்டு சரிசெய்யப்பட்டுள்ளது. புதிய commit-க்கான workflow முடிவை இப்பக்கத்தில் உள்ள இணைப்பில் சரிபார்க்கவும்.</div>
+<p><img alt="GitHub Actions test status" src="https://github.com/neyakkoot/Word-to-LaTeX-Converter/actions/workflows/tests.yml/badge.svg"></p>
+<h2>மேற்கோள் மாற்றத்தின் வரம்புகள்</h2>
+<table><thead><tr><th>அம்சம்</th><th>தற்போதைய ஆதரவு</th></tr></thead><tbody>
+<tr><td>Numeric citations</td><td>[1], [1, 2] போன்ற அடைப்புக்குறி எண் வடிவங்கள்; பொருந்தும் numbered reference இருந்தால் மட்டும்.</td></tr>
+<tr><td>BibTeX</td><td>முதற்கட்ட @misc பதிவுகள்; மூல மேற்கோள் உரை title புலத்தில் வைக்கப்படுகிறது.</td></tr>
+<tr><td>APA / MLA / Harvard</td><td><span class="status">முழுமையாக ஆதரிக்கப்படவில்லை</span></td></tr>
+<tr><td>Author–date citation parsing</td><td><span class="status">மேம்பாடு தேவை</span></td></tr>
+</tbody></table>
+<h2>பங்களிப்பு மற்றும் பயன்பாடு</h2><p>மூலக் குறியீடு, நிறுவல் வழிமுறைகள், சோதனைகள் மற்றும் பிழை அறிக்கைகளுக்கு GitHub repository-ஐப் பார்வையிடுங்கள். Springer சமர்ப்பிப்புக்கு முன் உருவான LaTeX/PDF-ஐ அதிகாரப்பூர்வ CCIS வழிகாட்டுதலுடன் கட்டாயம் சரிபார்க்க வேண்டும்.</p>
+<div class="actions"><a class="button alt" href="https://github.com/neyakkoot/Word-to-LaTeX-Converter/issues">பிழை / பரிந்துரை பதிவு</a><a class="button" href="https://github.com/neyakkoot/Word-to-LaTeX-Converter/blob/main/README.md">Documentation</a></div>
+<footer>© Word-to-LaTeX-Converter · Community open-source project · Project status page</footer>
+</main></body></html>
