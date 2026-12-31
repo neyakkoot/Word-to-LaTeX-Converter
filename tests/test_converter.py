@@ -39,6 +39,7 @@ def test_convert_docx_preserves_tamil_and_basic_emphasis():
     assert r"\documentclass[12pt]{article}" in source
     assert r"\begin{thebibliography}{99}" in source
     assert r"\bibitem{ref1}" in source
+    assert r"\cite{ref1}" in source
     assert warnings
 
 
