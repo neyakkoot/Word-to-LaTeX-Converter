@@ -35,24 +35,40 @@ def iter_block_items(document):
             yield Table(child, document)
 
 
+def format_run(run) -> str:
+    """Preserve common character emphasis while escaping user text."""
+    text = latex_escape(run.text)
+    if not text:
+        return ""
+    if run.bold:
+        text = r"\textbf{" + text + "}"
+    if run.italic:
+        text = r"\textit{" + text + "}"
+    if run.underline:
+        text = r"\underline{" + text + "}"
+    return text
+
+
 def paragraph_to_latex(paragraph: Paragraph) -> str:
     text = paragraph.text.strip()
     if not text:
         return ""
 
     style = (paragraph.style.name or "").lower()
-    escaped = latex_escape(text)
+    escaped = "".join(format_run(run) for run in paragraph.runs).strip()
+    if not escaped:
+        escaped = latex_escape(text)
 
     if style.startswith("title"):
-        return r"\title{" + escaped + "}"
+        return r"\section*{" + escaped + "}"
     if style.startswith("subtitle"):
-        return r"\subtitle{" + escaped + "}"
-    if "heading 1" in style or style == "heading 1":
-        return r"\section{" + escaped + "}"
+        return r"\textit{" + escaped + "}" + "\n\n"
+    if "heading 1" in style:
+        return r"\section{" + escaped + "}" + "\n"
     if "heading 2" in style:
-        return r"\subsection{" + escaped + "}"
+        return r"\subsection{" + escaped + "}" + "\n"
     if "heading 3" in style:
-        return r"\subsubsection{" + escaped + "}"
+        return r"\subsubsection{" + escaped + "}" + "\n"
     if "list bullet" in style or "list number" in style:
         return r"\item " + escaped
     return escaped + "\n\n"
