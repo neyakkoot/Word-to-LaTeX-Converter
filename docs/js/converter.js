@@ -56,8 +56,8 @@ function collectBlocks(root,assets){
 }
 function findReferences(root){
  const all=[...root.querySelectorAll("p,h1,h2,h3,h4,h5,h6")];let active=false;const refs=[];
- for(const el of all){const t=strip(el.textContent);if(/^(references|bibliography|works cited|மேற்கோள் நூல்கள்|நூற்பட்டியல்|துணைநின்றவை)\s*:?$/i.test(t)){active=true;continue;}
-  if(active&&t){const m=t.match(/^\s*(\d+)[.)]\s*(.+)$/s);if(m)refs.push({key:"ref"+m[1],text:m[2]});}}
+ for(const el of all){const t=strip(el.textContent);if(/^(references|bibliography|works cited|மேற்கோள் நூல்கள்|நூற்பட்டியல்|துணைநின்றவை)\s*:?$/i.test(t)){active=true;el.remove();continue;}
+  if(active&&t){const m=t.match(/^\s*(\d+)[.)]\s*(.+)$/s);if(m){refs.push({key:"ref"+m[1],text:m[2]});el.remove();}}}
  return refs;
 }
 function citationTransform(source,refs,style){
