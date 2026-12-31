@@ -106,18 +106,48 @@ $("makePdf").addEventListener("click",async()=>{
  if(!window.html2pdf){$("pdfStatus").textContent="PDF library ஏற்றப்படவில்லை. இணைய இணைப்பைச் சரிபார்க்கவும்.";return;}
  const btn=$("makePdf");btn.disabled=true;$("pdfStatus").textContent="PDF உருவாக்கப்படுகிறது…";
  const proof=document.createElement("div");
- proof.style.cssText="font-family:'Noto Sans Tamil',Arial,sans-serif;color:#111;background:#fff;padding:28px 34px;font-size:12pt;line-height:1.65;width:720px";
- const heading=document.createElement("h1");heading.textContent=strip($("title").value)||output.filename;heading.style.cssText="font-size:20pt;text-align:center;margin:0 0 24px";
+ proof.setAttribute("lang","ta");
+ proof.style.cssText="box-sizing:border-box;font-family:'Noto Sans Tamil',Arial,sans-serif;color:#111;background:#fff;padding:0;margin:0;font-size:11pt;line-height:1.55;width:680px;max-width:680px;overflow-wrap:anywhere";
+ const body=document.createElement("div");
+ body.innerHTML=output.previewHtml;
+ // Remove empty leading blocks and Word page-break artefacts that can create blank PDF pages.
+ body.querySelectorAll("p,div").forEach(el=>{
+   const text=(el.textContent||"").replace(/\\u00a0/g," ").trim();
+   const hasMedia=el.querySelector("img,table");
+   if(!text&&!hasMedia)el.remove();
+   el.removeAttribute("style");
+   el.removeAttribute("class");
+ });
+ body.querySelectorAll("[style]").forEach(el=>{
+   const st=el.getAttribute("style")||"";
+   if(/page-break|break-before|break-after|position\\s*:\\s*absolute/i.test(st))el.removeAttribute("style");
+ });
+ // Avoid printing the title twice when it already exists as the first Word heading.
+ const requestedTitle=strip($("title").value)||output.filename;
+ const firstHeading=body.querySelector("h1,h2,h3");
+ if(firstHeading&&strip(firstHeading.textContent)===requestedTitle)firstHeading.remove();
+ const heading=document.createElement("h1");
+ heading.textContent=requestedTitle;
+ heading.style.cssText="font-size:18pt;line-height:1.3;text-align:center;margin:0 0 18pt;page-break-after:avoid;break-after:avoid";
  proof.appendChild(heading);
- const body=document.createElement("div");body.innerHTML=output.previewHtml;proof.appendChild(body);
+ body.querySelectorAll("h1,h2,h3,h4").forEach(h=>{h.style.cssText+=";page-break-after:avoid;break-after:avoid";});
+ body.querySelectorAll("p,li").forEach(p=>{p.style.cssText+=";orphans:3;widows:3";});
+ proof.appendChild(body);
  document.body.appendChild(proof);
  try{
-  const worker=html2pdf().set({margin:[14,14,16,14],filename:output.filename+"_proof.pdf",image:{type:"jpeg",quality:0.96},html2canvas:{scale:1.5,useCORS:true,backgroundColor:"#ffffff"},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"}});
-  pdfBlob=await worker.from(proof).outputPdf("blob");
+  const worker=html2pdf().set({
+   margin:[12,15,14,15],
+   filename:output.filename+"_proof.pdf",
+   image:{type:"jpeg",quality:0.96},
+   html2canvas:{scale:1.5,useCORS:true,backgroundColor:"#ffffff",logging:false},
+   jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},
+   pagebreak:{mode:["css"],avoid:["h1","h2","h3","h4","figure","table"]}
+  });
+  pdfBlob=await worker.from(proof).toPdf().output("blob");
   if(pdfObjectUrl)URL.revokeObjectURL(pdfObjectUrl);
   pdfObjectUrl=URL.createObjectURL(pdfBlob);
   $("pdfFrame").src=pdfObjectUrl;$("pdfFrame").style.display="block";$("downloadPdf").disabled=false;
-  $("pdfStatus").textContent="PDF Proof தயாராகிவிட்டது. இது Word உள்ளடக்கத்தின் browser-rendered proof; இறுதி XeLaTeX PDF அல்ல.";
+  $("pdfStatus").textContent="PDF Proof தயாராகிவிட்டது. வெற்றுப் பக்கம் மற்றும் தலைப்பு மீளுருவாக்கம் நீக்கப்பட்டிருக்க வேண்டும். இது browser-rendered proof; இறுதி XeLaTeX PDF அல்ல.";
  }catch(err){console.error(err);$("pdfStatus").textContent="PDF உருவாக்க முடியவில்லை: "+(err.message||"Unknown error");}
  finally{proof.remove();btn.disabled=false;}
 });
