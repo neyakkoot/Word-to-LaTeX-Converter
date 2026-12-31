@@ -200,6 +200,11 @@ def convert_docx(file_obj, title: str = "", author: str = "", document_class: st
     if in_references:
         body.append("\\end{thebibliography}\n")
 
+    reference_entries = extract_reference_entries(io.BytesIO(file_obj.getvalue())) if hasattr(file_obj, "getvalue") else []
+    valid_keys = {key for key, _ in reference_entries}
+    if valid_keys:
+        body = [convert_numeric_citations(part, valid_keys) for part in body]
+
     safe_title = latex_escape(title.strip()) if title.strip() else ""
     safe_author = "" if anonymize else (latex_escape(author.strip()) if author.strip() else "")
     metadata = ""
@@ -239,4 +244,67 @@ def convert_docx_bundle(file_obj, title: str = "", author: str = "", document_cl
             for image_bytes, extension in paragraph_images(block):
                 image_counter += 1
                 assets[f"images/image_{image_counter:02d}.{extension}"] = image_bytes
-    return source, assets, warnings
+    reference_entries = extract_reference_entries(io.BytesIO(file_obj.getvalue())) if hasattr(file_obj, "getvalue") else []
+    bibtex = build_bibtex(reference_entries)
+    return source, assets, warnings, bibtex
+
+
+def bibtex_escape(value: str) -> str:
+    """Escape text for a BibTeX field while retaining Unicode."""
+    return (value.replace("\\", r"\textbackslash ")
+                 .replace("{", r"\{").replace("}", r"\}")
+                 .replace("&", r"\&").replace("%", r"\%")
+                 .replace("_", r"\_").replace("#", r"\#"))
+
+
+def extract_reference_entries(file_obj):
+    """Extract numbered reference paragraphs into conservative BibTeX @misc entries."""
+    if hasattr(file_obj, "seek"):
+        file_obj.seek(0)
+    doc = Document(file_obj)
+    in_references = False
+    entries = []
+    for block in iter_block_items(doc):
+        if not isinstance(block, Paragraph):
+            continue
+        raw = block.text.strip()
+        normalized = raw.lower().strip(" :")
+        if normalized in REFERENCE_HEADINGS:
+            in_references = True
+            continue
+        if not in_references or not raw:
+            continue
+        match = re.match(r"^\s*(\d+)[.)]\s*(.+)$", raw, flags=re.S)
+        if not match:
+            continue
+        number, text = match.group(1), match.group(2).strip()
+        key = f"ref{number}"
+        year_match = re.search(r"\b(18|19|20)\d{2}[a-z]?\b", text)
+        year = year_match.group(0) if year_match else ""
+        author = text.split("(", 1)[0].strip(" .") if year else ""
+        fields = [f"  title = {{{bibtex_escape(text)}}}"]
+        if author:
+            fields.append(f"  author = {{{bibtex_escape(author)}}}")
+        if year:
+            fields.append(f"  year = {{{year}}}")
+        entries.append((key, "@misc{" + key + ",\n" + ",\n".join(fields) + "\n}"))
+    if hasattr(file_obj, "seek"):
+        file_obj.seek(0)
+    return entries
+
+
+def convert_numeric_citations(text: str, valid_keys: set[str]) -> str:
+    """Convert bracketed numeric citations to LaTeX cite commands when keys exist."""
+    pattern = re.compile(r"\[(\d+(?:\s*[,;]\s*\d+)*)\]")
+    def replace(match):
+        numbers = re.split(r"\s*[,;]\s*", match.group(1))
+        keys = [f"ref{number}" for number in numbers]
+        if not all(key in valid_keys for key in keys):
+            return match.group(0)
+        return r"\cite{" + ",".join(keys) + "}"
+    return pattern.sub(replace, text)
+
+
+def build_bibtex(entries) -> str:
+    """Build a UTF-8 BibTeX database from parsed reference entries."""
+    return "\n\n".join(entry for _, entry in entries) + ("\n" if entries else "")
