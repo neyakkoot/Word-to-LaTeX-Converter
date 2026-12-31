@@ -22,8 +22,8 @@ function latexInline(node) {
 }
 function makePreamble(template){
  const common=["\\usepackage{fontspec}","\\usepackage{polyglossia}","\\setdefaultlanguage{english}","\\setotherlanguage{tamil}","\\setmainfont{TeX Gyre Termes}","\\newfontfamily\\tamilfont[Script=Tamil]{Noto Serif Tamil}","\\usepackage{graphicx}"];
- if(template==="llncs")return ["\\documentclass[runningheads]{llncs}",...common,"\\usepackage{booktabs}","\\usepackage{url}","\\begin{document}",""].join("\n");
- return ["\\documentclass[12pt]{article}",...common,"\\usepackage{geometry,longtable,array}","\\geometry{margin=1in}","\\begin{document}",""].join("\n");
+ if(template==="llncs")return ["% !TeX program = xelatex","\\documentclass[runningheads]{llncs}",...common,"\\usepackage{booktabs}","\\usepackage{url}","\\begin{document}",""].join("\n");
+ return ["% !TeX program = xelatex","\\documentclass[12pt]{article}",...common,"\\usepackage{geometry,longtable,array}","\\geometry{margin=1in}","\\begin{document}",""].join("\n");
 }
 function collectBlocks(root,assets){
  const out=[];
@@ -67,7 +67,7 @@ function citationTransform(source,refs,style){
  const keys=new Set(refs.map(x=>x.key));
  return source.replace(/\[(\d+(?:\s*[,;]\s*\d+)*)\]/g,(whole,nums)=>{const ks=nums.split(/\s*[,;]\s*/).map(n=>"ref"+n);return ks.every(k=>keys.has(k))?"\\cite{"+ks.join(",")+"}":whole;});
 }
-function wrapTamil(value){return /[\u0B80-\u0BFF]/.test(value)?"\\\\texttamil{"+value+"}":value;}
+function wrapTamil(value){return /[\u0B80-\u0BFF]/.test(value)?"\\texttamil{"+value+"}":value;}
 function makeBib(refs){
  return refs.map(r=>{const yr=(r.text.match(/\b(?:18|19|20)\d{2}[a-z]?\b/)||[])[0];return "@misc{"+r.key+",\n  title = {"+r.text.replace(/[{}]/g,"")+"}"+(yr?",\n  year = {"+yr+"}":"")+"\n}";}).join("\n\n")+(refs.length?"\n":"");
 }
