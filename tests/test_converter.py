@@ -14,7 +14,7 @@ def make_docx(with_image=False):
     doc = Document()
     doc.add_heading("1. அறிமுகம்", level=1)
     p = doc.add_paragraph()
-    p.add_run("தமிழ் ஆய்வு ")
+    p.add_run("தமிழ் ஆய்வு [1] ")
     bold = p.add_run("முக்கியமானது")
     bold.bold = True
     if with_image:
@@ -49,8 +49,10 @@ def test_double_blind_omits_author_field():
 
 
 def test_image_extraction_and_in_place_figure():
-    source, assets, warnings = convert_docx_bundle(make_docx(with_image=True))
+    source, assets, warnings, bibtex = convert_docx_bundle(make_docx(with_image=True))
     assert len(assets) == 1
     assert "images/image_01.png" in source
     assert r"\begin{figure}[htbp]" in source
     assert any("Inline images" in warning for warning in warnings)
+    assert "@misc{ref1," in bibtex
+    assert "title = {தொல்காப்பியர். (2003). தொல்காப்பியம்.}" in bibtex
