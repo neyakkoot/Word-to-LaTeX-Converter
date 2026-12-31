@@ -78,10 +78,9 @@ async function convert(){
  try{
   const array=await file.arrayBuffer();
   const result=await mammoth.convertToHtml({arrayBuffer:array},{convertImage:mammoth.images.inline(img=>img.read("base64").then(data=>"data:"+img.contentType+";base64,"+data))});
-  const parsed=new DOMParser().parseFromString(result.value,"text/html");const refs=findReferences(parsed.body);const assets=[];let body=collectBlocks(parsed.body,assets);body=citationTransform(body,refs,$("citation").value);
-  let title=strip($("title").value);if(!title){const h=parsed.body.querySelector("h1,h2,h3");title=h?strip(h.textContent):"Research Paper";}
+  const parsed=new DOMParser().parseFromString(result.value,"text/html");const refs=findReferences(parsed.body);let title=strip($("title").value);if(!title){const h=parsed.body.querySelector("h1,h2,h3");title=h?strip(h.textContent):"Research Paper";}const firstHeading=parsed.body.querySelector("h1,h2,h3");if(firstHeading&&strip(firstHeading.textContent)===title)firstHeading.remove();const assets=[];let body=collectBlocks(parsed.body,assets);body=citationTransform(body,refs,$("citation").value);
   const blind=$("blind").checked;const author=blind?"":strip($("author").value);
-  let metadata="\\title{"+wrapTamil(escapeLatex(title))+"}\n";if(author)metadata+="\\author{"+wrapTamil(escapeLatex(author))+"}\n";metadata+="\\maketitle\n\n";
+  let metadata="\\title{"+wrapTamil(escapeLatex(title))+"}\n";if(author)metadata+="\\author{"+wrapTamil(escapeLatex(author))+"}\n";metadata+="\\date{}\n\\maketitle\n\n";
   const bibliography=refs.length?"\n\\begin{thebibliography}{99}\n"+refs.map(r=>"\\bibitem{"+r.key+"}"+wrapTamil(escapeLatex(r.text))+"\n").join("")+"\\end{thebibliography}\n":"";
   const source=makePreamble($("template").value)+metadata+body+bibliography+"\n\\end{document}\n";const bib=makeBib(refs);
   output={source,bib,assets,previewHtml:result.value,filename:file.name.replace(/\.docx$/i,"")};
