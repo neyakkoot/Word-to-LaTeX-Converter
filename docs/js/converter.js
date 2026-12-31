@@ -76,8 +76,7 @@ async function convert(){
  try{
   const array=await file.arrayBuffer();
   const result=await mammoth.convertToHtml({arrayBuffer:array},{convertImage:mammoth.images.inline(img=>img.read("base64").then(data=>"data:"+img.contentType+";base64,"+data))});
-  const parsed=new DOMParser().parseFromString(result.value,"text/html");const assets=[];let body=collectBlocks(parsed.body,assets);
-  const refs=findReferences(parsed.body);body=citationTransform(body,refs,$("citation").value);
+  const parsed=new DOMParser().parseFromString(result.value,"text/html");const refs=findReferences(parsed.body);const assets=[];let body=collectBlocks(parsed.body,assets);body=citationTransform(body,refs,$("citation").value);
   let title=strip($("title").value);if(!title){const h=parsed.body.querySelector("h1,h2,h3");title=h?strip(h.textContent):"Research Paper";}
   const blind=$("blind").checked;const author=blind?"":strip($("author").value);
   let metadata="\\title{"+wrapTamil(escapeLatex(title))+"}\n";if(author)metadata+="\\author{"+wrapTamil(escapeLatex(author))+"}\n";metadata+="\\maketitle\n\n";
