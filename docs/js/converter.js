@@ -150,18 +150,28 @@ $("makePdf").addEventListener("click",async()=>{
  proof.style.cssText="box-sizing:border-box;font-family:'Noto Sans Tamil',Arial,sans-serif;color:#111;background:#fff;padding:0;margin:0;font-size:11pt;line-height:1.55;width:680px;max-width:680px;overflow-wrap:anywhere";
  const body=document.createElement("div");
  body.innerHTML=output.previewHtml;
- // Remove empty leading blocks and Word page-break artefacts that can create blank PDF pages.
+ // Remove Word-generated blank paragraphs, page-break markers and hidden spacer nodes.
+ body.querySelectorAll("[style],[class]").forEach(el=>{
+   const st=(el.getAttribute("style")||"").toLowerCase();
+   const cls=(el.getAttribute("class")||"").toLowerCase();
+   if(/page-break|break-before|break-after/.test(st)||/page[-_ ]?break|last-rendered-page-break/.test(cls)){
+     if(el.tagName.toLowerCase()==="br"||el.tagName.toLowerCase()==="hr")el.remove();
+     else {el.removeAttribute("style");el.removeAttribute("class");}
+   }else{
+     el.removeAttribute("style");
+     el.removeAttribute("class");
+   }
+ });
  body.querySelectorAll("p,div").forEach(el=>{
-   const text=(el.textContent||"").replace(/\\u00a0/g," ").trim();
-   const hasMedia=el.querySelector("img,table");
+   const text=(el.textContent||"").replace(/[\\s\\u00a0\\u200b\\ufeff]/g,"");
+   const hasMedia=el.querySelector("img,table,svg,canvas");
    if(!text&&!hasMedia)el.remove();
-   el.removeAttribute("style");
-   el.removeAttribute("class");
  });
- body.querySelectorAll("[style]").forEach(el=>{
-   const st=el.getAttribute("style")||"";
-   if(/page-break|break-before|break-after|position\\s*:\\s*absolute/i.test(st))el.removeAttribute("style");
- });
+ // Remove leading whitespace and empty nodes left by Word before the title.
+ while(body.firstChild && (
+   (body.firstChild.nodeType===Node.TEXT_NODE && !body.firstChild.nodeValue.trim()) ||
+   (body.firstChild.nodeType===Node.ELEMENT_NODE && !body.firstChild.textContent.replace(/[\\s\\u00a0\\u200b\\ufeff]/g,"") && !body.firstChild.querySelector("img,table"))
+ )) body.firstChild.remove();
  // Avoid printing the title twice when it already exists as the first Word heading.
  const requestedTitle=strip($("title").value)||output.filename;
  const firstHeading=body.querySelector("h1,h2,h3");
@@ -181,7 +191,7 @@ $("makePdf").addEventListener("click",async()=>{
    image:{type:"jpeg",quality:0.96},
    html2canvas:{scale:1.5,useCORS:true,backgroundColor:"#ffffff",logging:false},
    jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},
-   pagebreak:{mode:["css"],avoid:["h1","h2","h3","h4","figure","table"]}
+   pagebreak:{mode:["css"],avoid:["figure","table"]}
   });
   pdfBlob=await worker.from(proof).toPdf().output("blob");
   if(pdfObjectUrl)URL.revokeObjectURL(pdfObjectUrl);
