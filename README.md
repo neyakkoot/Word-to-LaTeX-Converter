@@ -6,6 +6,8 @@ A multilingual Microsoft Word (.docx) to LaTeX converter with Tamil Unicode supp
 
 Open: https://neyakkoot.github.io/Word-to-LaTeX-Converter/converter.html
 
+https://neyakkoot.github.io/Word-to-LaTeX-Converter/
+
 The GitHub Pages version processes the selected DOCX locally in the browser. It does not upload the document to a project server. Mammoth.js reads DOCX content and JSZip creates the downloadable project archive; these libraries are loaded from a CDN, so an internet connection is required.
 
 ### Browser converter features
