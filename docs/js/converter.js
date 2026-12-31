@@ -87,7 +87,7 @@ async function convert(){
   const result=await mammoth.convertToHtml({arrayBuffer:array},{convertImage:mammoth.images.inline(img=>img.read("base64").then(data=>"data:"+img.contentType+";base64,"+data))});
   const parsed=new DOMParser().parseFromString(result.value,"text/html");const refs=findReferences(parsed.body);let title=strip($("title").value);if(!title){const h=parsed.body.querySelector("h1,h2,h3");title=h?strip(h.textContent):"Research Paper";}const firstHeading=parsed.body.querySelector("h1,h2,h3");if(firstHeading&&strip(firstHeading.textContent)===title)firstHeading.remove();const assets=[];let body=collectBlocks(parsed.body,assets);body=citationTransform(body,refs,$("citation").value);
   const blind=$("blind").checked;const author=blind?"Anonymous":strip($("author").value);
-  let metadata="\\title{"+mixedText(title)+"}\n";if(author)metadata+="\\author{"+mixedText(author)+"}\n";metadata+="\\date{}\n\\maketitle\n\n";
+  let metadata="\\title{"+mixedText(title)+"}\n";if(author)metadata+="\\author{"+mixedText(author)+"}\n";if($("template").value==="llncs"&&blind)metadata+="\\institute{Anonymous}\\n";metadata+="\\date{}\n\\maketitle\n\n";
   const bibliography=refs.length?"\n\\begin{thebibliography}{99}\n"+refs.map(r=>"\\bibitem{"+r.key+"}"+mixedText(r.text)+"\n").join("")+"\\end{thebibliography}\n":"";
   const source=makePreamble($("template").value)+metadata+body+bibliography+"\n\\end{document}\n";const bib=makeBib(refs);
   output={source,bib,assets,previewHtml:result.value,filename:file.name.replace(/\.docx$/i,"")};
