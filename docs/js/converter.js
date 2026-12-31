@@ -33,7 +33,7 @@ function makePreamble(template){
  return ["% !TeX program = xelatex","\\documentclass[12pt]{article}",...common,"\\usepackage{geometry,longtable,array}","\\geometry{margin=1in}","\\begin{document}",""].join("\n");
 }
 function collectBlocks(root,assets){
- const out=[];
+ const out=[];let hasSection=false;
  function walk(el){
   for(const n of el.children){
    const tag=n.tagName.toLowerCase();
