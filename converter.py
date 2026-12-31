@@ -1,6 +1,8 @@
 """DOCX to Unicode-aware LaTeX conversion utilities."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
@@ -167,3 +169,55 @@ def convert_docx(file_obj, title: str = "", author: str = "", document_class: st
 
     source = preamble + metadata + "\n".join(body_parts) + ending
     return source, warnings
+
+
+def convert_docx_bundle(file_obj, title: str = "", author: str = "", document_class: str = "article"):
+    """Convert DOCX and extract embedded images into a companion asset bundle.
+
+    Images are extracted in document order and appended as figure environments.
+    Their original inline positions are not yet reconstructed.
+    """
+    import io
+    doc_bytes = file_obj.read()
+    if hasattr(file_obj, "seek"):
+        file_obj.seek(0)
+    source, warnings = convert_docx(io.BytesIO(doc_bytes), title, author, document_class)
+    doc = Document(io.BytesIO(doc_bytes))
+    assets = {}
+    figure_blocks = []
+    image_index = 0
+
+    for shape in doc.inline_shapes:
+        inline = shape._inline
+        blips = inline.xpath(".//a:blip")
+        if not blips:
+            continue
+        relationship_id = blips[0].get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
+        if not relationship_id:
+            continue
+        image_part = doc.part.related_parts.get(relationship_id)
+        if image_part is None:
+            continue
+        image_index += 1
+        content_type = getattr(image_part, "content_type", "image/png")
+        extension = content_type.split("/")[-1].replace("jpeg", "jpg")
+        if extension not in {"png", "jpg", "gif", "tiff", "bmp", "emf", "wmf"}:
+            extension = "png"
+        filename = f"image_{image_index:02d}.{extension}"
+        assets[f"images/{filename}"] = image_part.blob
+        figure_blocks.append(
+            "\\n\\\\begin{figure}[ht]\\n\\\\centering\\n"
+            + f"\\\\includegraphics[width=0.85\\\\linewidth]{{images/{filename}}}\\n"
+            + "\\\\end{figure}\\n"
+        )
+
+    if figure_blocks:
+        marker = "\\n\\\\end{document}"
+        source = source.replace(marker, "\\n".join(figure_blocks) + marker)
+        warnings.append(
+            "Embedded images were extracted and appended as figures. Their exact original positions, captions, and sizes may need manual adjustment."
+        )
+    else:
+        warnings.append("No embedded inline images were detected.")
+
+    return source, assets, warnings
