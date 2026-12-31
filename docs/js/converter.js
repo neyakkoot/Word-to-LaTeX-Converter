@@ -29,8 +29,30 @@ function latexInline(node) {
 }
 function makePreamble(template){
  const common=["\\usepackage{fontspec}","\\usepackage{polyglossia}","\\setdefaultlanguage{english}","\\setotherlanguage{tamil}","\\setmainfont{TeX Gyre Termes}","\\newfontfamily\\tamilfont[Script=Tamil]{Noto Serif Tamil}","\\usepackage{graphicx}"];
- if(template==="llncs")return ["% !TeX program = xelatex","\\documentclass[runningheads]{llncs}",...common,"\\usepackage{booktabs}","\\usepackage{url}","\\begin{document}",""].join("\n");
+ if(template==="llncs")return ["% !TeX program = xelatex","\\documentclass[runningheads]{llncs}",...common,"\\usepackage{booktabs}","\\usepackage{url}","\\\\providecommand{\\\\keywords}[1]{\\\\par\\\\smallskip\\\\noindent\\\\textbf{Keywords: }#1}","\\begin{document}",""].join("\n");
  return ["% !TeX program = xelatex","\\documentclass[12pt]{article}",...common,"\\usepackage{geometry,longtable,array}","\\geometry{margin=1in}","\\providecommand{\\keywords}[1]{\\par\\noindent\\textbf{Keywords: }#1}","\\begin{document}",""].join("\n");
+}
+function headingLevel(tag,raw){
+ const numbered=strip(raw).match(/^(\\d+(?:\\.\\d+){0,2})[.)]?\\s+/);
+ if(numbered){
+  const depth=numbered[1].split(".").length;
+  return depth===1?"section":depth===2?"subsection":"subsubsection";
+ }
+ return tag==="h1"?"section":tag==="h2"?"subsection":"subsubsection";
+}
+function isDecoration(text){return /^[*•\\-_=·\\s]{3,}$/u.test(strip(text));}
+function proofHtml(root,blind){
+ const clone=root.cloneNode(true);
+ if(blind){
+  let reachedAbstract=false;
+  [...clone.children].forEach(node=>{
+   if(reachedAbstract)return;
+   const t=strip(node.textContent);
+   if(/^(abstract|ஆய்வுச்சுருக்கம்|சுருக்கம்)\\s*:?\\s*$/i.test(t))reachedAbstract=true;
+   else node.remove();
+  });
+ }
+ return clone.innerHTML;
 }
 function collectBlocks(root,assets,options={}){
  const out=[];let abstractOpen=false,awaitingKeywords=false;
@@ -41,7 +63,7 @@ function collectBlocks(root,assets,options={}){
   for(const n of el.children){
    const tag=n.tagName.toLowerCase();
    if(tag==="p"||/^h[1-6]$/.test(tag)){
-    const raw=strip(n.textContent);
+    const raw=strip(n.textContent);\n    if(isDecoration(raw))continue;
     const imgs=[...n.querySelectorAll("img")];
     const text=[...n.childNodes].map(latexInline).join("").trim();
     if(options.blind&&options.dropFrontMatter&& !options.frontMatterEnded){
@@ -50,10 +72,9 @@ function collectBlocks(root,assets,options={}){
       else {continue;}
     }
     if(isAbstract(raw)){closeAbstract();out.push("\\begin{abstract}\n");abstractOpen=true;continue;}
-    if(isKeywords(raw)){closeAbstract();awaitingKeywords=true;continue;}
+    if(isKeywords(raw)||/^(keywords?|திறவுச் சொற்கள்|முக்கியச் சொற்கள்)(?:\\s*\\([^)]*\\))?\\s*:?$/i.test(raw)){closeAbstract();awaitingKeywords=true;continue;}
     if(awaitingKeywords&&text){out.push("\\keywords{"+text+"}\n\n");awaitingKeywords=false;continue;}
-    if(/^h[1-2]$/.test(tag)&&text){closeAbstract();out.push((tag==="h1"?"\\section{":"\\subsection{")+text+"}\n");}
-    else if(/^h[3-6]$/.test(tag)&&text){closeAbstract();out.push("\\subsubsection{"+text+"}\n");}
+    if(/^h[1-6]$/.test(tag)&&text){closeAbstract();const level=headingLevel(tag,raw);const command=level==="section"?"\\\\section":level==="subsection"?"\\\\subsection":"\\\\subsubsection";out.push(command+"{"+text+"}\\n");}
     else if(text){out.push(text+"\n\n");}
     imgs.forEach(img=>{
      const data=img.getAttribute("src")||"";
@@ -102,7 +123,7 @@ async function convert(){
   let metadata="\\title{"+mixedText(title)+"}\n";if(author)metadata+="\\author{"+mixedText(author)+"}\n";if(affiliation&&$("template").value==="llncs")metadata+="\\institute{"+mixedText(affiliation)+"}\n";metadata+="\\date{}\n\\maketitle\n\n";
   const bibliography=refs.length?"\n\\begin{thebibliography}{99}\n"+refs.map(r=>"\\bibitem{"+r.key+"}"+mixedText(r.text)+"\n").join("")+"\\end{thebibliography}\n":"";
   const source=makePreamble($("template").value)+metadata+body+bibliography+"\n\\end{document}\n";const bib=makeBib(refs);
-  output={source,bib,assets,previewHtml:result.value,filename:file.name.replace(/\.docx$/i,"")};
+  output={source,bib,assets,previewHtml:proofHtml(parsed.body,blind),filename:file.name.replace(/\.docx$/i,"")};
   $("preview").textContent=source;$("summary").textContent="படங்கள்: "+assets.length+" · அடையாளம் காணப்பட்ட எண் மேற்கோள்கள்: "+refs.length+" · "+(blind?"Double-blind mode":"Author details included");
   $("result").hidden=false;$("bibDownload").hidden=!bib;
   const warns=["இது ஆரம்பகட்ட மாற்றி; Word layout முழுமையாகப் பாதுகாக்கப்படாது.","படங்கள் paragraph வரிசையில் figure ஆக சேர்க்கப்படும்; துல்லியமான Word anchoring / captions கைமுறையாகச் சரிபார்க்கப்பட வேண்டும்.","APA / MLA / Harvard தேர்வுகள் தற்போது citation syntax-ஐ முழுமையாக மாற்றுவதில்லை; references மற்றும் in-text citations-ஐச் சரிபார்க்கவும்.","Springer CCIS வெளியீட்டிற்கு அதிகாரப்பூர்வ llncs.cls மற்றும் Springer author-kit கோப்புகள் தேவை."];
