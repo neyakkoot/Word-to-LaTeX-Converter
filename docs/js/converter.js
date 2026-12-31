@@ -6,8 +6,15 @@ let pdfBlob = null;
 let pdfObjectUrl = null;
 const escapeLatex = value => String(value).replace(/\\/g,"\\textbackslash{}").replace(/([&%$#_{}])/g,"\\$1").replace(/~/g,"\\textasciitilde{}").replace(/\^/g,"\\textasciicircum{}");
 const strip = s => (s || "").replace(/\s+/g," ").trim();
+// Switch fonts only for Tamil Unicode runs. Keep Latin text in the main font.
+function mixedText(value){
+ return String(value).split(/([\u0B80-\u0BFF]+)/u).map(part=>{
+  if(!part)return "";
+  return /^[\u0B80-\u0BFF]+$/u.test(part)?"\\\\texttamil{"+escapeLatex(part)+"}":escapeLatex(part);
+ }).join("");
+}
 function latexInline(node) {
- if(node.nodeType===Node.TEXT_NODE)return escapeLatex(node.nodeValue);
+ if(node.nodeType===Node.TEXT_NODE)return mixedText(node.nodeValue);
  if(node.nodeType!==Node.ELEMENT_NODE)return "";
  const tag=node.tagName.toLowerCase();
  if(tag==="img")return "";
@@ -79,7 +86,7 @@ async function convert(){
   const array=await file.arrayBuffer();
   const result=await mammoth.convertToHtml({arrayBuffer:array},{convertImage:mammoth.images.inline(img=>img.read("base64").then(data=>"data:"+img.contentType+";base64,"+data))});
   const parsed=new DOMParser().parseFromString(result.value,"text/html");const refs=findReferences(parsed.body);let title=strip($("title").value);if(!title){const h=parsed.body.querySelector("h1,h2,h3");title=h?strip(h.textContent):"Research Paper";}const firstHeading=parsed.body.querySelector("h1,h2,h3");if(firstHeading&&strip(firstHeading.textContent)===title)firstHeading.remove();const assets=[];let body=collectBlocks(parsed.body,assets);body=citationTransform(body,refs,$("citation").value);
-  const blind=$("blind").checked;const author=blind?"":strip($("author").value);
+  const blind=$("blind").checked;const author=blind?"Anonymous":strip($("author").value);
   let metadata="\\title{"+wrapTamil(escapeLatex(title))+"}\n";if(author)metadata+="\\author{"+wrapTamil(escapeLatex(author))+"}\n";metadata+="\\date{}\n\\maketitle\n\n";
   const bibliography=refs.length?"\n\\begin{thebibliography}{99}\n"+refs.map(r=>"\\bibitem{"+r.key+"}"+wrapTamil(escapeLatex(r.text))+"\n").join("")+"\\end{thebibliography}\n":"";
   const source=makePreamble($("template").value)+metadata+body+bibliography+"\n\\end{document}\n";const bib=makeBib(refs);
