@@ -27,7 +27,7 @@ if uploaded:
     st.success(f"Uploaded: {uploaded.name}")
     if st.button("Convert to LaTeX", type="primary"):
         try:
-            source, assets, warnings = convert_docx_bundle(
+            source, assets, warnings, bibtex = convert_docx_bundle(
                 io.BytesIO(uploaded.getvalue()),
                 title=title,
                 author=author,
@@ -37,6 +37,8 @@ if uploaded:
             bundle = io.BytesIO()
             with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr("converted_document.tex", source.encode("utf-8"))
+                if bibtex:
+                    archive.writestr("references.bib", bibtex.encode("utf-8"))
                 for asset_path, asset_bytes in assets.items():
                     archive.writestr(asset_path, asset_bytes)
                 archive.writestr(
@@ -47,6 +49,7 @@ if uploaded:
                 )
             st.session_state["latex_source"] = source
             st.session_state["latex_assets"] = assets
+            st.session_state["bibtex_source"] = bibtex
             st.session_state["conversion_warnings"] = warnings
             st.session_state["latex_bundle"] = bundle.getvalue()
         except Exception as exc:
@@ -70,6 +73,15 @@ if "latex_source" in st.session_state:
         type="primary",
     )
     st.caption(f"Extracted images: {len(st.session_state.get('latex_assets', {}))}")
+    if st.session_state.get("bibtex_source"):
+        st.subheader("BibTeX preview")
+        st.code(st.session_state["bibtex_source"], language="bibtex")
+        st.download_button(
+            "Download references.bib",
+            data=st.session_state["bibtex_source"].encode("utf-8"),
+            file_name="references.bib",
+            mime="application/x-bibtex",
+        )
     st.subheader("Review notes")
     for warning in st.session_state.get("conversion_warnings", []):
         st.warning(warning)
