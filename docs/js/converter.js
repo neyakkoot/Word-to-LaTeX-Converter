@@ -29,18 +29,18 @@ function latexInline(node) {
 }
 function makePreamble(template){
  const common=["\\usepackage{fontspec}","\\usepackage{polyglossia}","\\setdefaultlanguage{english}","\\setotherlanguage{tamil}","\\setmainfont{TeX Gyre Termes}","\\newfontfamily\\tamilfont[Script=Tamil]{Noto Serif Tamil}","\\usepackage{graphicx}"];
- if(template==="llncs")return ["% !TeX program = xelatex","\\documentclass[runningheads]{llncs}",...common,"\\usepackage{booktabs}","\\usepackage{url}","\\\\providecommand{\\\\keywords}[1]{\\\\par\\\\smallskip\\\\noindent\\\\textbf{Keywords: }#1}","\\begin{document}",""].join("\n");
+ if(template==="llncs")return ["% !TeX program = xelatex","\\documentclass[runningheads]{llncs}",...common,"\\usepackage{booktabs}","\\usepackage{url}","\\providecommand{\\keywords}[1]{\\par\\smallskip\\noindent\\textbf{Keywords: }#1}","\\begin{document}",""].join("\n");
  return ["% !TeX program = xelatex","\\documentclass[12pt]{article}",...common,"\\usepackage{geometry,longtable,array}","\\geometry{margin=1in}","\\providecommand{\\keywords}[1]{\\par\\noindent\\textbf{Keywords: }#1}","\\begin{document}",""].join("\n");
 }
 function headingLevel(tag,raw){
- const numbered=strip(raw).match(/^(\\d+(?:\\.\\d+){0,2})[.)]?\\s+/);
+ const numbered=strip(raw).match(/^(\d+(?:\.\d+){0,2})[.)]?\s+/);
  if(numbered){
   const depth=numbered[1].split(".").length;
   return depth===1?"section":depth===2?"subsection":"subsubsection";
  }
  return tag==="h1"?"section":tag==="h2"?"subsection":"subsubsection";
 }
-function isDecoration(text){return /^[*•\\-_=·\\s]{3,}$/u.test(strip(text));}
+function isDecoration(text){return /^[*•_=·\s-]{3,}$/u.test(strip(text));}
 function proofHtml(root,blind){
  const clone=root.cloneNode(true);
  if(blind){
@@ -48,7 +48,7 @@ function proofHtml(root,blind){
   [...clone.children].forEach(node=>{
    if(reachedAbstract)return;
    const t=strip(node.textContent);
-   if(/^(abstract|ஆய்வுச்சுருக்கம்|சுருக்கம்)\\s*:?\\s*$/i.test(t))reachedAbstract=true;
+   if(/^(abstract|ஆய்வுச்சுருக்கம்|சுருக்கம்)\s*:?\\s*$/i.test(t))reachedAbstract=true;
    else node.remove();
   });
  }
@@ -63,7 +63,8 @@ function collectBlocks(root,assets,options={}){
   for(const n of el.children){
    const tag=n.tagName.toLowerCase();
    if(tag==="p"||/^h[1-6]$/.test(tag)){
-    const raw=strip(n.textContent);\n    if(isDecoration(raw))continue;
+    const raw=strip(n.textContent);
+    if(isDecoration(raw))continue;
     const imgs=[...n.querySelectorAll("img")];
     const text=[...n.childNodes].map(latexInline).join("").trim();
     if(options.blind&&options.dropFrontMatter&& !options.frontMatterEnded){
@@ -72,9 +73,9 @@ function collectBlocks(root,assets,options={}){
       else {continue;}
     }
     if(isAbstract(raw)){closeAbstract();out.push("\\begin{abstract}\n");abstractOpen=true;continue;}
-    if(isKeywords(raw)||/^(keywords?|திறவுச் சொற்கள்|முக்கியச் சொற்கள்)(?:\\s*\\([^)]*\\))?\\s*:?$/i.test(raw)){closeAbstract();awaitingKeywords=true;continue;}
+    if(isKeywords(raw)||/^(keywords?|திறவுச் சொற்கள்|முக்கியச் சொற்கள்)(?:\s*\([^)]*\))?\s*:?$/i.test(raw)){closeAbstract();awaitingKeywords=true;continue;}
     if(awaitingKeywords&&text){out.push("\\keywords{"+text+"}\n\n");awaitingKeywords=false;continue;}
-    if(/^h[1-6]$/.test(tag)&&text){closeAbstract();const level=headingLevel(tag,raw);const command=level==="section"?"\\\\section":level==="subsection"?"\\\\subsection":"\\\\subsubsection";out.push(command+"{"+text+"}\\n");}
+    if(/^h[1-6]$/.test(tag)&&text){closeAbstract();const level=headingLevel(tag,raw);const command=level==="section"?"\\section":level==="subsection"?"\\subsection":"\\subsubsection";out.push(command+"{"+text+"}\\n");}
     else if(text){out.push(text+"\n\n");}
     imgs.forEach(img=>{
      const data=img.getAttribute("src")||"";
