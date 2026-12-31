@@ -48,7 +48,7 @@ function proofHtml(root,blind){
   [...clone.children].forEach(node=>{
    if(reachedAbstract)return;
    const t=strip(node.textContent);
-   if(/^(abstract|ஆய்வுச்சுருக்கம்|சுருக்கம்)\s*:?\\s*$/i.test(t))reachedAbstract=true;
+   if(/^(abstract|ஆய்வுச்சுருக்கம்|சுருக்கம்)\s*:?\s*$/i.test(t))reachedAbstract=true;
    else node.remove();
   });
  }
