@@ -16,6 +16,11 @@ with st.sidebar:
         ["Standard XeLaTeX article", "Springer CCIS (llncs)"],
         help="The Springer option requires the official llncs class files supplied with your author kit.",
     )
+    anonymize = st.checkbox(
+        "Double-blind submission (omit author details)",
+        value=(document_class == "Springer CCIS (llncs)"),
+        help="Omits the author field entered above. You must also inspect acknowledgements, self-citations, and document metadata.",
+    )
 
 uploaded = st.file_uploader("Upload a Microsoft Word document (.docx)", type=["docx"])
 if uploaded:
@@ -27,11 +32,8 @@ if uploaded:
                 title=title,
                 author=author,
                 document_class=document_class,
+                anonymize=anonymize,
             )
-            st.session_state["latex_source"] = source
-            st.session_state["latex_assets"] = assets
-            st.session_state["conversion_warnings"] = warnings
-            st.session_state["latex_bundle"] = None
             bundle = io.BytesIO()
             with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr("converted_document.tex", source.encode("utf-8"))
@@ -43,10 +45,13 @@ if uploaded:
                     "Keep the images folder beside the .tex file. "
                     "For Springer CCIS, add the official llncs.cls and related files from your author kit.\n",
                 )
+            st.session_state["latex_source"] = source
+            st.session_state["latex_assets"] = assets
+            st.session_state["conversion_warnings"] = warnings
             st.session_state["latex_bundle"] = bundle.getvalue()
-        except Exception:
+        except Exception as exc:
             st.error("The document could not be converted. Please check that it is a valid .docx file.")
-            st.exception(Exception("Conversion failed. Check the uploaded DOCX and try again."))
+            st.exception(exc)
 
 if "latex_source" in st.session_state:
     st.subheader("LaTeX source preview")
