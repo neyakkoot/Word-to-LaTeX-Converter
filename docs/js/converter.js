@@ -41,8 +41,8 @@ function collectBlocks(root,assets){
     const imgs=[...n.querySelectorAll("img")];
     const text=[...n.childNodes].map(latexInline).join("").trim();
     if(/^h[1-2]$/.test(tag)&&text)out.push((tag==="h1"?"\\section{":"\\subsection{")+text+"}\n");
-    else if(/^h[3-6]$/.test(tag)&&text)out.push("\\subsubsection{"+wrapTamil(text)+"}\n");
-    else if(text)out.push(wrapTamil(text)+"\n\n");
+    else if(/^h[3-6]$/.test(tag)&&text)out.push("\\subsubsection{"+text+"}\n");
+    else if(text)out.push(text+"\n\n");
     imgs.forEach(img=>{
      const data=img.getAttribute("src")||"";
      const m=data.match(/^data:image\/([a-zA-Z0-9.+-]+);base64,(.+)$/);
