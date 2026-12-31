@@ -146,6 +146,7 @@ def convert_docx(file_obj, title: str = "", author: str = "", document_class: st
             continue
 
         raw = block.text.strip()
+        inline_images = list(paragraph_images(block))
         heading = is_heading(block, raw) if raw else 0
         normalized = raw.lower().strip(" :")
         if normalized in REFERENCE_HEADINGS:
@@ -166,17 +167,17 @@ def convert_docx(file_obj, title: str = "", author: str = "", document_class: st
                 body.append(latex_escape(raw) + "\n")
             continue
 
-        if not raw:
+        if not raw and not inline_images:
             continue
 
-        rendered = paragraph_text(block)
+        rendered = paragraph_text(block) if raw else ""
         if heading:
             if list_items:
                 body.append("\\begin{itemize}\n" + "\n".join(list_items) + "\n\\end{itemize}\n")
                 list_items = []
             command = {1: "section", 2: "subsection", 3: "subsubsection", 4: "paragraph"}[heading]
             body.append("\\" + command + "{" + rendered + "}\n")
-        elif "list bullet" in (block.style.name or "").lower():
+        elif raw and "list bullet" in (block.style.name or "").lower():
             list_items.append("\\item " + rendered)
         else:
             if list_items:
@@ -231,11 +232,6 @@ def convert_docx_bundle(file_obj, title: str = "", author: str = "", document_cl
         file_obj.seek(0)
     doc = Document(file_obj)
     assets = {}
-    for block in iter_block_items(doc):
-        if not isinstance(block, Paragraph):
-            continue
-        # Match the same paragraph-order naming used by convert_docx.
-        pass
     # Images are extracted in convert_docx's source generation; rebuild assets in the same order.
     image_counter = 0
     for block in iter_block_items(doc):
