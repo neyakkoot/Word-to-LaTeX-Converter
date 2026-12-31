@@ -1,6 +1,7 @@
 import io
+import zipfile
 import streamlit as st
-from converter import convert_docx
+from converter import convert_docx_bundle
 
 st.set_page_config(page_title="Word to LaTeX Converter", page_icon="📝", layout="wide")
 st.title("Word to LaTeX Converter")
@@ -21,17 +22,31 @@ if uploaded:
     st.success(f"Uploaded: {uploaded.name}")
     if st.button("Convert to LaTeX", type="primary"):
         try:
-            source, warnings = convert_docx(
+            source, assets, warnings = convert_docx_bundle(
                 io.BytesIO(uploaded.getvalue()),
                 title=title,
                 author=author,
                 document_class=document_class,
             )
             st.session_state["latex_source"] = source
+            st.session_state["latex_assets"] = assets
             st.session_state["conversion_warnings"] = warnings
-        except Exception as exc:
+            st.session_state["latex_bundle"] = None
+            bundle = io.BytesIO()
+            with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("converted_document.tex", source.encode("utf-8"))
+                for asset_path, asset_bytes in assets.items():
+                    archive.writestr(asset_path, asset_bytes)
+                archive.writestr(
+                    "README.txt",
+                    "Compile converted_document.tex with XeLaTeX. "
+                    "Keep the images folder beside the .tex file. "
+                    "For Springer CCIS, add the official llncs.cls and related files from your author kit.\n",
+                )
+            st.session_state["latex_bundle"] = bundle.getvalue()
+        except Exception:
             st.error("The document could not be converted. Please check that it is a valid .docx file.")
-            st.exception(exc)
+            st.exception(Exception("Conversion failed. Check the uploaded DOCX and try again."))
 
 if "latex_source" in st.session_state:
     st.subheader("LaTeX source preview")
@@ -42,6 +57,14 @@ if "latex_source" in st.session_state:
         file_name="converted_document.tex",
         mime="text/x-tex",
     )
+    st.download_button(
+        "Download LaTeX project ZIP (with images)",
+        data=st.session_state["latex_bundle"],
+        file_name="latex_project_bundle.zip",
+        mime="application/zip",
+        type="primary",
+    )
+    st.caption(f"Extracted images: {len(st.session_state.get('latex_assets', {}))}")
     st.subheader("Review notes")
     for warning in st.session_state.get("conversion_warnings", []):
         st.warning(warning)
