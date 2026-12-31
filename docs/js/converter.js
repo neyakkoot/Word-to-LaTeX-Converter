@@ -1,0 +1,100 @@
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+let output = null;
+const escapeLatex = value => String(value).replace(/\\/g,"\\textbackslash{}").replace(/([&%$#_{}])/g,"\\$1").replace(/~/g,"\\textasciitilde{}").replace(/\^/g,"\\textasciicircum{}");
+const strip = s => (s || "").replace(/\s+/g," ").trim();
+function latexInline(node) {
+ if(node.nodeType===Node.TEXT_NODE)return escapeLatex(node.nodeValue);
+ if(node.nodeType!==Node.ELEMENT_NODE)return "";
+ const tag=node.tagName.toLowerCase();
+ if(tag==="img")return "";
+ let inner=[...node.childNodes].map(latexInline).join("");
+ if(tag==="strong"||tag==="b")return "\\textbf{"+inner+"}";
+ if(tag==="em"||tag==="i")return "\\textit{"+inner+"}";
+ if(tag==="u")return "\\underline{"+inner+"}";
+ if(tag==="sup")return "\\textsuperscript{"+inner+"}";
+ if(tag==="sub")return "\\textsubscript{"+inner+"}";
+ if(tag==="br")return "\\\\";
+ return inner;
+}
+function makePreamble(template){
+ const common=["\\usepackage{fontspec}","\\usepackage{polyglossia}","\\setdefaultlanguage{english}","\\setotherlanguage{tamil}","\\setmainfont{TeX Gyre Termes}","\\newfontfamily\\tamilfont[Script=Tamil]{Noto Serif Tamil}","\\usepackage{graphicx}"];
+ if(template==="llncs")return ["\\documentclass[runningheads]{llncs}",...common,"\\usepackage{booktabs}","\\usepackage{url}","\\begin{document}",""].join("\n");
+ return ["\\documentclass[12pt]{article}",...common,"\\usepackage{geometry,longtable,array}","\\geometry{margin=1in}","\\begin{document}",""].join("\n");
+}
+function collectBlocks(root,assets){
+ const out=[];
+ function walk(el){
+  for(const n of el.children){
+   const tag=n.tagName.toLowerCase();
+   if(tag==="p"||/^h[1-6]$/.test(tag)){
+    const imgs=[...n.querySelectorAll("img")];
+    const text=[...n.childNodes].map(latexInline).join("").trim();
+    if(/^h[1-2]$/.test(tag)&&text)out.push((tag==="h1"?"\\section{":"\\subsection{")+text+"}\n");
+    else if(/^h[3-6]$/.test(tag)&&text)out.push("\\subsubsection{"+text+"}\n");
+    else if(text)out.push(text+"\n\n");
+    imgs.forEach(img=>{
+     const data=img.getAttribute("src")||"";
+     const m=data.match(/^data:image\/([a-zA-Z0-9.+-]+);base64,(.+)$/);
+     if(m){const ext=m[1].toLowerCase().replace("jpeg","jpg");const safe=["png","jpg","gif","bmp","tiff"].includes(ext)?ext:"png";const name="image_"+String(assets.length+1).padStart(2,"0")+"."+safe;assets.push({name,base64:m[2]});out.push("\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=0.85\\linewidth]{images/"+name+"}\n\\end{figure}\n");}
+    });
+   }else if(tag==="ul"||tag==="ol"){
+    const env=tag==="ol"?"enumerate":"itemize";out.push("\\begin{"+env+"}\n");
+    [...n.children].filter(x=>x.tagName.toLowerCase()==="li").forEach(li=>out.push("\\item "+[...li.childNodes].map(latexInline).join("")+"\n"));
+    out.push("\\end{"+env+"}\n");
+   }else if(tag==="table"){
+    const rows=[...n.querySelectorAll("tr")];const count=Math.max(1,...rows.map(r=>r.querySelectorAll("th,td").length));
+    out.push("\\begin{table}[htbp]\n\\centering\n\\begin{tabular}{"+Array(count).fill("l").join("")+"}\n\\hline\n");
+    rows.forEach((row,i)=>{const cells=[...row.querySelectorAll("th,td")].map(c=>[...c.childNodes].map(latexInline).join(""));out.push(cells.join(" & ")+" \\\\\n");if(i===0)out.push("\\hline\n");});
+    out.push("\\hline\n\\end{tabular}\n\\end{table}\n");
+   }else if(tag==="div"||tag==="section"||tag==="blockquote")walk(n);
+   else{const text=strip(n.textContent);if(text)out.push(escapeLatex(text)+"\n\n");}
+  }
+ }
+ walk(root);return out.join("");
+}
+function findReferences(root){
+ const all=[...root.querySelectorAll("p,h1,h2,h3,h4,h5,h6")];let active=false;const refs=[];
+ for(const el of all){const t=strip(el.textContent);if(/^(references|bibliography|works cited|மேற்கோள் நூல்கள்|நூற்பட்டியல்|துணைநின்றவை)\s*:?$/i.test(t)){active=true;continue;}
+  if(active&&t){const m=t.match(/^\s*(\d+)[.)]\s*(.+)$/s);if(m)refs.push({key:"ref"+m[1],text:m[2]});}}
+ return refs;
+}
+function citationTransform(source,refs,style){
+ if(!refs.length||style!=="numeric")return source;
+ const keys=new Set(refs.map(x=>x.key));
+ return source.replace(/\[(\d+(?:\s*[,;]\s*\d+)*)\]/g,(whole,nums)=>{const ks=nums.split(/\s*[,;]\s*/).map(n=>"ref"+n);return ks.every(k=>keys.has(k))?"\\cite{"+ks.join(",")+"}":whole;});
+}
+function makeBib(refs){
+ return refs.map(r=>{const yr=(r.text.match(/\b(?:18|19|20)\d{2}[a-z]?\b/)||[])[0];return "@misc{"+r.key+",\n  title = {"+r.text.replace(/[{}]/g,"")+"}"+(yr?",\n  year = {"+yr+"}":"")+"\n}";}).join("\n\n")+(refs.length?"\n":"");
+}
+async function convert(){
+ const file=$("docxFile").files[0];if(!file)return;
+ if(!window.mammoth||!window.JSZip){setStatus("தேவையான JavaScript நூலகங்கள் ஏற்றப்படவில்லை. இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.","err");return;}
+ setStatus("Word ஆவணம் வாசிக்கப்படுகிறது…");
+ try{
+  const array=await file.arrayBuffer();
+  const result=await mammoth.convertToHtml({arrayBuffer:array},{convertImage:mammoth.images.inline(img=>img.read("base64").then(data=>"data:"+img.contentType+";base64,"+data))});
+  const parsed=new DOMParser().parseFromString(result.value,"text/html");const assets=[];let body=collectBlocks(parsed.body,assets);
+  const refs=findReferences(parsed.body);body=citationTransform(body,refs,$("citation").value);
+  let title=strip($("title").value);if(!title){const h=parsed.body.querySelector("h1,h2,h3");title=h?strip(h.textContent):"Research Paper";}
+  const blind=$("blind").checked;const author=blind?"":strip($("author").value);
+  let metadata="\\title{"+escapeLatex(title)+"}\n";if(author)metadata+="\\author{"+escapeLatex(author)+"}\n";metadata+="\\maketitle\n\n";
+  const source=makePreamble($("template").value)+metadata+body+"\n\\end{document}\n";const bib=makeBib(refs);
+  output={source,bib,assets,filename:file.name.replace(/\.docx$/i,"")};
+  $("preview").textContent=source;$("summary").textContent="படங்கள்: "+assets.length+" · அடையாளம் காணப்பட்ட எண் மேற்கோள்கள்: "+refs.length+" · "+(blind?"Double-blind mode":"Author details included");
+  $("result").hidden=false;$("bibDownload").hidden=!bib;
+  const warns=["இது ஆரம்பகட்ட மாற்றி; Word layout முழுமையாகப் பாதுகாக்கப்படாது.","படங்கள் paragraph வரிசையில் figure ஆக சேர்க்கப்படும்; துல்லியமான Word anchoring / captions கைமுறையாகச் சரிபார்க்கப்பட வேண்டும்.","APA / MLA / Harvard தேர்வுகள் தற்போது citation syntax-ஐ முழுமையாக மாற்றுவதில்லை; references மற்றும் in-text citations-ஐச் சரிபார்க்கவும்.","Springer CCIS வெளியீட்டிற்கு அதிகாரப்பூர்வ llncs.cls மற்றும் Springer author-kit கோப்புகள் தேவை."];
+  $("warnings").replaceChildren(...warns.map(w=>{const p=document.createElement("p");p.className="note";p.textContent=w;return p;}));
+  setStatus("மாற்றம் முடிந்தது. வெளியீட்டைப் பரிசோதித்து பதிவிறக்கவும்.","ok");
+ }catch(err){console.error(err);setStatus("மாற்றும்போது பிழை ஏற்பட்டது: "+(err&&err.message?err.message:"Unknown error"),"err");}
+}
+function setStatus(msg,type=""){const el=$("status");el.textContent=msg;el.className=type;}
+function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+$("docxFile").addEventListener("change",()=>{$("convert").disabled=!$("docxFile").files.length;setStatus($("docxFile").files.length?"கோப்பு தேர்ந்தெடுக்கப்பட்டது: "+$("docxFile").files[0].name:"DOCX கோப்பைத் தேர்ந்தெடுக்கவும்.");});
+$("convert").addEventListener("click",convert);
+$("reset").addEventListener("click",()=>{$("docxFile").value="";$("convert").disabled=true;$("result").hidden=true;output=null;setStatus("DOCX கோப்பைத் தேர்ந்தெடுக்கவும்.");});
+$("texDownload").addEventListener("click",()=>{if(output)download(new Blob([output.source],{type:"text/x-tex;charset=utf-8"}),output.filename+".tex");});
+$("bibDownload").addEventListener("click",()=>{if(output&&output.bib)download(new Blob([output.bib],{type:"application/x-bibtex;charset=utf-8"}),"references.bib");});
+$("zipDownload").addEventListener("click",async()=>{if(!output)return;const zip=new JSZip();zip.file(output.filename+".tex",output.source);if(output.bib)zip.file("references.bib",output.bib);for(const a of output.assets)zip.file("images/"+a.name,a.base64,{base64:true});zip.file("README.txt","Compile with XeLaTeX. For Springer CCIS, add official llncs.cls and Springer author-kit files. Review all formatting and citations before submission.\n");const blob=await zip.generateAsync({type:"blob"});download(blob,output.filename+"_latex_project.zip");});
+})();
