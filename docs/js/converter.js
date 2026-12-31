@@ -32,36 +32,48 @@ function makePreamble(template){
  if(template==="llncs")return ["% !TeX program = xelatex","\\documentclass[runningheads]{llncs}",...common,"\\usepackage{booktabs}","\\usepackage{url}","\\begin{document}",""].join("\n");
  return ["% !TeX program = xelatex","\\documentclass[12pt]{article}",...common,"\\usepackage{geometry,longtable,array}","\\geometry{margin=1in}","\\begin{document}",""].join("\n");
 }
-function collectBlocks(root,assets){
- const out=[];let hasSection=false;
+function collectBlocks(root,assets,options={}){
+ const out=[];let abstractOpen=false,awaitingKeywords=false;
+ const isAbstract=t=>/^(abstract|ஆய்வுச்சுருக்கம்|சுருக்கம்)\s*:?\s*$/i.test(strip(t));
+ const isKeywords=t=>/^(keywords?|திறவுச் சொற்கள்|முக்கியச் சொற்கள்)\s*:?\s*$/i.test(strip(t));
+ const closeAbstract=()=>{if(abstractOpen){out.push("\\end{abstract}\n");abstractOpen=false;}};
  function walk(el){
   for(const n of el.children){
    const tag=n.tagName.toLowerCase();
    if(tag==="p"||/^h[1-6]$/.test(tag)){
+    const raw=strip(n.textContent);
     const imgs=[...n.querySelectorAll("img")];
     const text=[...n.childNodes].map(latexInline).join("").trim();
-    if(/^h[1-2]$/.test(tag)&&text)out.push((tag==="h1"?"\\section{":"\\subsection{")+text+"}\n");
-    else if(/^h[3-6]$/.test(tag)&&text)out.push("\\subsubsection{"+text+"}\n");
-    else if(text)out.push(text+"\n\n");
+    if(options.blind&&options.dropFrontMatter&& !options.frontMatterEnded){
+      if(isAbstract(raw)){options.frontMatterEnded=true;out.push("\\begin{abstract}\n");abstractOpen=true;continue;}
+      if(/^(introduction|முன்னுரை)\s*:?\s*$/i.test(raw)){options.frontMatterEnded=true;}
+      else {continue;}
+    }
+    if(isAbstract(raw)){closeAbstract();out.push("\\begin{abstract}\n");abstractOpen=true;continue;}
+    if(isKeywords(raw)){closeAbstract();awaitingKeywords=true;continue;}
+    if(awaitingKeywords&&text){out.push("\\keywords{"+text+"}\n\n");awaitingKeywords=false;continue;}
+    if(/^h[1-2]$/.test(tag)&&text){closeAbstract();out.push((tag==="h1"?"\\section{":"\\subsection{")+text+"}\n");}
+    else if(/^h[3-6]$/.test(tag)&&text){closeAbstract();out.push("\\subsubsection{"+text+"}\n");}
+    else if(text){out.push(text+"\n\n");}
     imgs.forEach(img=>{
      const data=img.getAttribute("src")||"";
      const m=data.match(/^data:image\/([a-zA-Z0-9.+-]+);base64,(.+)$/);
      if(m){const ext=m[1].toLowerCase().replace("jpeg","jpg");const safe=["png","jpg","gif","bmp","tiff"].includes(ext)?ext:"png";const name="image_"+String(assets.length+1).padStart(2,"0")+"."+safe;assets.push({name,base64:m[2]});out.push("\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=0.85\\linewidth]{images/"+name+"}\n\\end{figure}\n");}
     });
    }else if(tag==="ul"||tag==="ol"){
-    const env=tag==="ol"?"enumerate":"itemize";out.push("\\begin{"+env+"}\n");
+    closeAbstract();const env=tag==="ol"?"enumerate":"itemize";out.push("\\begin{"+env+"}\n");
     [...n.children].filter(x=>x.tagName.toLowerCase()==="li").forEach(li=>out.push("\\item "+[...li.childNodes].map(latexInline).join("")+"\n"));
     out.push("\\end{"+env+"}\n");
    }else if(tag==="table"){
-    const rows=[...n.querySelectorAll("tr")];const count=Math.max(1,...rows.map(r=>r.querySelectorAll("th,td").length));
+    closeAbstract();const rows=[...n.querySelectorAll("tr")];const count=Math.max(1,...rows.map(r=>r.querySelectorAll("th,td").length));
     out.push("\\begin{table}[htbp]\n\\centering\n\\begin{tabular}{"+Array(count).fill("l").join("")+"}\n\\hline\n");
     rows.forEach((row,i)=>{const cells=[...row.querySelectorAll("th,td")].map(c=>[...c.childNodes].map(latexInline).join(""));out.push(cells.join(" & ")+" \\\\\n");if(i===0)out.push("\\hline\n");});
     out.push("\\hline\n\\end{tabular}\n\\end{table}\n");
    }else if(tag==="div"||tag==="section"||tag==="blockquote")walk(n);
-   else{const text=strip(n.textContent);if(text)out.push(escapeLatex(text)+"\n\n");}
+   else{const text=strip(n.textContent);if(text)out.push(mixedText(text)+"\n\n");}
   }
  }
- walk(root);return out.join("");
+ walk(root);closeAbstract();return out.join("");
 }
 function findReferences(root){
  const all=[...root.querySelectorAll("p,h1,h2,h3,h4,h5,h6")];let active=false;const refs=[];
@@ -85,9 +97,9 @@ async function convert(){
  try{
   const array=await file.arrayBuffer();
   const result=await mammoth.convertToHtml({arrayBuffer:array},{convertImage:mammoth.images.inline(img=>img.read("base64").then(data=>"data:"+img.contentType+";base64,"+data))});
-  const parsed=new DOMParser().parseFromString(result.value,"text/html");const refs=findReferences(parsed.body);let title=strip($("title").value);if(!title){const h=parsed.body.querySelector("h1,h2,h3");title=h?strip(h.textContent):"Research Paper";}const firstHeading=parsed.body.querySelector("h1,h2,h3");if(firstHeading&&strip(firstHeading.textContent)===title)firstHeading.remove();const assets=[];let body=collectBlocks(parsed.body,assets);body=citationTransform(body,refs,$("citation").value);
-  const blind=$("blind").checked;const author=blind?"Anonymous":strip($("author").value);
-  let metadata="\\title{"+mixedText(title)+"}\n";if(author)metadata+="\\author{"+mixedText(author)+"}\n";if($("template").value==="llncs"&&blind)metadata+="\\institute{Anonymous}\\n";metadata+="\\date{}\n\\maketitle\n\n";
+  const parsed=new DOMParser().parseFromString(result.value,"text/html");const refs=findReferences(parsed.body);let title=strip($("title").value);if(!title){const h=parsed.body.querySelector("h1,h2,h3");title=h?strip(h.textContent):"Research Paper";}const firstHeading=parsed.body.querySelector("h1,h2,h3");if(firstHeading&&strip(firstHeading.textContent)===title)firstHeading.remove();const assets=[];const blockOptions={blind:$("blind").checked,dropFrontMatter:$("blind").checked,frontMatterEnded:false};let body=collectBlocks(parsed.body,assets,blockOptions);body=citationTransform(body,refs,$("citation").value);
+  const blind=$("blind").checked;const author=blind?"":strip($("author").value);
+  let metadata="\\title{"+mixedText(title)+"}\n";if(author)metadata+="\\author{"+mixedText(author)+"}\n";metadata+="\\date{}\n\\maketitle\n\n";
   const bibliography=refs.length?"\n\\begin{thebibliography}{99}\n"+refs.map(r=>"\\bibitem{"+r.key+"}"+mixedText(r.text)+"\n").join("")+"\\end{thebibliography}\n":"";
   const source=makePreamble($("template").value)+metadata+body+bibliography+"\n\\end{document}\n";const bib=makeBib(refs);
   output={source,bib,assets,previewHtml:result.value,filename:file.name.replace(/\.docx$/i,"")};
