@@ -133,6 +133,7 @@ def convert_docx(file_obj, title: str = "", author: str = "", document_class: st
 \usepackage{polyglossia}
 \setdefaultlanguage{english}
 \setotherlanguage{tamil}
+\setmainfont{TeX Gyre Termes}
 \newfontfamily\tamilfont[Script=Tamil]{Noto Serif Tamil}
 \usepackage{graphicx}
 \usepackage{booktabs}
